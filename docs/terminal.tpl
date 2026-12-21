@@ -5,7 +5,7 @@
 @media(max-width:1030px){aside{display:none;width:222px;box-shadow:20px 0 50px #0009}aside.open{display:flex}.menu{display:block}main{margin:0}.split{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.spark{width:38%}header{padding:14px 0;min-height:60px;margin-bottom:14px}}
 @media(max-width:640px){main{padding:0 10px 18px}h1{font-size:20px}.two{grid-template-columns:1fr}.grid{gap:8px}.tile{padding:11px}.tile strong{font-size:18px}.spark{width:28%;height:21px;bottom:11px}.pair{font-size:13px;gap:5px}.coin{height:24px;width:24px;font-size:14px}canvas{height:252px}section{padding:13px}.tabs button{padding:6px 8px}header small{font-size:11px}.tile .mut{font-size:11px}td{font-size:13px}.grid .tile small{font-size:11px}.controls input{max-width:100%}form{grid-template-columns:1fr}#ohlc{font-size:11px}}
 .tabs button.on{background:#193935;color:var(--a)}.wrap td:last-child{white-space:normal;min-width:160px}.wrap td{text-align:left}.wrap th{text-align:left}.wrap table{table-layout:auto}.wrap td:last-child{max-width:320px}</style>
-<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.18.0</div></aside>
+<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.19.0</div></aside>
 <main><header><div class="row"><button class="menu" aria-label="Меню" onclick="$('side').classList.toggle('open')">☰</button><h1 id="title"></h1></div><div class="row"><span class="pill" id="mode"></span><small id="stamp"></small><button id="refresh" onclick="refreshData()">Обновить</button></div></header><div id="alert"></div><div id="view"></div><footer>Binance Quant AI · Исследовательский режим. Реальные ордера не отправляются.</footer></main>
 <script>
 const D=BUNDLE_JSON;
@@ -28,7 +28,7 @@ const symSel=()=>select(Object.fromEntries(symbols.map(s=>[s,s])),sym,'choose(th
 function choose(s){sym=s;render()}
 function horizon(k){h=k;render()}
 function interval(k){iv=k;render()}
-function go(i){if(i===2)localMode=false;page=i;if(i===10)refreshData();if(i===12)paperUpdate();if(i===13)demoCall("status");$('side').classList.remove('open');window.scrollTo(0,0);render()}
+function go(i){if(i===2)localMode=false;page=i;if(i===8)readLearning();if(i===10)refreshData();if(i===12)paperUpdate();if(i===13)demoCall("status");$('side').classList.remove('open');window.scrollTo(0,0);render()}
 function spark(a){
  let lo=Math.min(...a),hi=Math.max(...a),c=a.at(-1)>=a[0]?'#56e2c4':'#ff7788',pts=a.map((v,i)=>i*100/(a.length-1)+','+(35-31*(v-lo)/(hi-lo||1))).join(' ');
  return '<svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none"><polygon points="0,39 '+pts+' 100,39" fill="'+c+'" opacity=".09"/><polyline points="'+pts+'" fill="none" stroke="'+c+'" stroke-width="2"/></svg>'
@@ -117,7 +117,37 @@ function backtest(){
  let m=D.back.groups[group].results;
  return portfolio()+panel('Сравнение стратегий',table(['Метод','Сделки','Доход','Просадка','Победы','Sharpe','Sortino'],Object.keys(labels).map(k=>{let r=m[k];return tr([labels[k],r.trades,pct(r.total_return),pct(r.max_drawdown_fraction),pct(r.win_rate),fmt(r.sharpe),fmt(r.sortino)])})))+'<p>Устойчивое преимущество на этих данных не подтверждено.</p>'+(online?'<a class="up" href="/backtest/chart" target="_blank">Все 46 сценариев ↗</a>':'')
 }
+let learningLocal=online, learningState=null, learningBusy=false, learningError='';
+async function readLearning(){
+ if(!online||learningBusy)return;
+ learningLocal=true;learningBusy=true;learningError='';render();
+ try{
+  const r=await fetch('/learning/current',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  learningState=await r.json()
+ }catch{learningState=null;learningError='Не удалось загрузить журнал. Проверьте локальный сервер.'}
+ finally{learningBusy=false;if(page===8)render()}
+}
 function learning(){
+ if(!online)return learningArchive();
+ const nav='<div class="row controls"><button onclick="readLearning()">Обновить журнал Ubuntu</button><button onclick="learningLocal=false;render()">Архив эксперимента</button></div>';
+ if(!learningLocal)return nav+learningArchive();
+ const a=learningState?.hours?.[h], d=a?.live19, top=nav+period();
+ if(learningBusy||learningError)return top+panel('Журнал Ubuntu',esc(learningError||'Загрузка…'));
+ if(!d)return top+panel('Журнал Ubuntu','<p>Ожидаем первый рабочий расчёт v0.19 для этого горизонта.</p>');
+ const phase=a.monitor?'Проверка после замены':a.shadow?'Испытание кандидата':'Накопление данных';
+ const count=a.shadow?a.trial_dates:Math.min(60,a.trained_dates), target=a.monitor?20:a.shadow?40:60;
+ const events={train:'Обучен кандидат',drift:'Изменение данных',promote:'Кандидат выбран',reject:'Кандидат отклонён',rollback:'Откат',retain:'Проверка пройдена'};
+ const scores=(name,s)=>tr([esc(name),s.n,fmt(s.base,6),fmt(s.learned,6),fmt(s.adaptive,6),s.bias==null?'—':fmt(100*s.bias,2)]);
+ const groups=[scores('Все пары',d),scores('Обычный рынок',d.regimes.normal),scores('Высокая волатильность',d.regimes.volatile),...Object.entries(d.symbols).map(([k,s])=>scores(k,s))];
+ return top+grid([card('Проверено',d.n,d.dates+' дат'),card('Ожидают исхода',d.pending),card('Изменённых оценок',d.adjusted,'с известным исходом'),card('Вес модели',pct(a.trust19.weight),a.trust19.dates+' дат проверки')])+
+ panel('Самообучение · '+horizons[h],line('Обновлено',date(a.updated)+' · '+esc(prefs.zone))+line('Версия в эксперименте',esc(a.active))+line('Кандидат / резерв',esc(a.shadow||'—'))+line(phase,count+' / '+target)+line('Изменение данных',a.drift?'Обнаружено':'Нет предупреждения')+'<p>Обучение использует и старый журнал. Ниже учтены только оценки, записанные с v0.19 до получения исхода. Решения Paper и Demo остаются за основной моделью.</p>')+
+ (d.latest.length?panel('Последний прогноз · '+date(d.latest[0].ms),table(['Пара','Основная','Обученная','С учётом ошибок','Вес при расчёте'],d.latest.map(r=>tr([esc(r.symbol),pct(r.p_up),pct(r.active_p),pct(r.adaptive_p),pct(r.weight)])))):'')+
+ (d.n?panel('Ошибка Бриера',table(['Группа','Прогнозы','Основная','Обученная','С учётом ошибок','Смещение, п.п.'],groups)+'<p>Меньше — лучше. Положительное смещение означает, что итоговая оценка завышала частоту роста.</p>')+
+ panel('Самые большие ошибки вероятности',table(['Дата','Пара','Решение','Основная','С учётом ошибок','Факт'],d.worst.map(r=>tr([date(r.ms),esc(r.symbol),esc(r.decision),pct(r.p_up),pct(r.adaptive_p),r.actual?'Рост':'Без роста'])))+'<p>HOLD означает пропуск входа. Таблица оценивает прогноз движения цены.</p>'):panel('Оценка качества','<p>Для сравнения нужны цены закрытия в начале и конце горизонта.</p>'))+
+ (a.events.length?panel('События обучения',table(['Время','Событие','Версия','Вторая версия'],a.events.slice(-10).reverse().map(e=>tr([date(e.ms),esc(events[e.event]||e.event),esc(e.version||e.active),esc(e.shadow||'—')])))):'')
+}
+function learningArchive(){
  let a=D.learning.hours[h],d=a.diagnostics;
  return period()+grid([card('Прогнозов',d.n),card('Новых версий',Object.keys(a.versions).length-1),card('Brier · исходный',fmt(d.base_brier,6)),card('С обновлениями',fmt(d.brier,6))])+panel('Проверка · AAVE, ETC, FIL',line('Активная версия в эксперименте',a.active)+line('Кандидат',a.shadow||'Нет')+line('Дат обучения',a.trained_dates)+line('Сдвиг в конце опыта',a.drift?'Обнаружен':'Нет')+'<p>Чем меньше Brier, тем лучше. Изменения не применяются к основному ансамблю.</p>')+panel('Причины пропуска',Object.entries(d.reasons).filter(([k])=>k!=='consensus').map(([k,n])=>line(reasons[k],n)+'<div class="track"><i style="width:'+100*n/d.n+'%"></i></div>').join(''))+(online?'<a href="/learning/dashboard" class="up" target="_blank">Журнал замен ↗</a>':'')
 }
@@ -142,7 +172,7 @@ function monitor(){
  return panel('Состояние терминала',line('Источник',online?'Локальный сервис':'Автономный файл')+line('API',system?(system.status==='ok'?'Доступен':'Проверьте процессы'):online?'Нет проверки':'Не подключён')+line('Фоновые задачи',system?system.workers+' / 3':'—')+line('Копия базы',system?.backup_ms?date(system.backup_ms):'Нет данных')+line('Реальная торговля','Отключена')+line('Последняя котировка API',live?date(live.as_of_ms):'Нет')+line('Ошибка обновления',esc(error||'Нет')))+(online?panel('Рабочие данные','<p>Доступны при запуске соответствующих модулей.</p>'+['scanner','ensemble/current','learning/current','docs'].map(x=>'<a class="link" target="_blank" href="/'+x+'">/'+x+' ↗</a>').join(' ')):'')
 }
 function save(){try{localStorage.quant12=JSON.stringify(prefs)}catch{}render()}
-function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.18.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. Анализ доступен без ключей. Ордера доступны только в Demo после отдельного запуска.</p>')}
+function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.19.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. Анализ доступен без ключей. Ордера доступны только в Demo после отдельного запуска.</p>')}
 let paperState=null,paperError='',paperBusy=false;
 async function paperUpdate(cmd){
  if(!online||paperBusy)return;
@@ -260,6 +290,7 @@ function render(){
  let market=page===1&&scope==='market',sim=[5,6,7,9].includes(page);
  $('mode').textContent=market?(live?(Math.abs(Date.now()-live.as_of_ms)<300000?'Снимок API':'Устарело'):'API'):sim?'Симуляция':page>=10?'Локально':'Архив';
  $('stamp').textContent=market?(live?date(live.as_of_ms):''):sim?(page===6?'':'23.07 — 20.12.2026'):page>=10?'':date(page===1?D.scan.as_of_ms:D.pred.as_of_ms)+' · '+prefs.zone;
+ if(page===8&&learningLocal){$('mode').textContent='Журнал Ubuntu';$('stamp').textContent=''}
  if(page===2&&localMode){
  $('mode').textContent=localReport?(localReport.stale?'Устарело':'Снимок API'):'API';$('stamp').textContent='';
  }

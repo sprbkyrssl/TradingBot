@@ -9,6 +9,7 @@ import numpy as np
 from fastapi import APIRouter,HTTPException
 from .ensemble import NAMES
 from .calibration import paired
+from .adaptive import Trust, record
 from .history import connect
 
 router=APIRouter(prefix='/learning')
@@ -81,6 +82,7 @@ def replay(rows,now,h):
     for r in rows:
         if r['ms']<=now:
             grouped[r['ms']].append(r)
+    trust=Trust()
     versions={'base':None}
     active='base'
     shadow=None
@@ -108,6 +110,7 @@ def replay(rows,now,h):
                 history.append(train_rows)
             if not checks:
                 continue
+            trust.settle(checks)
             loss=fmean((r['active_p']-r['actual'])**2 for r in checks)
             stats.append((fmean(r['actual'] for r in checks),loss))
             current=drift(stats)
@@ -140,6 +143,7 @@ def replay(rows,now,h):
             item=dict(r,trial=trial,active=active,shadow=shadow,
                       active_p=probability(versions[active],r),
                       shadow_p=probability(versions[shadow],r) if shadow else None)
+            item['adaptive19']=trust.predict(item)
             if r.get('known_ms') is None or r['known_ms']>now:
                 item.update(actual=None,known_ms=None)
             elif r['known_ms']<t+h*3600000 or r['actual'] not in (0,1):
@@ -148,7 +152,7 @@ def replay(rows,now,h):
             results.append(item)
         if batch and all(r['known_ms'] is not None for r in batch):
             pending.append((max(r['known_ms'] for r in batch),t,batch))
-    return dict(active=active,shadow=shadow,monitor=monitor,versions=versions,events=events,
+    return dict(trust19=trust.state(active),active=active,shadow=shadow,monitor=monitor,versions=versions,events=events,
                 trained_dates=len(history),test_dates=len(stats),trial_dates=len(losses),
                 drift=alarm,diagnostics=diagnostics([r for r in results if r.get('role')!='train'])),results
 
@@ -174,6 +178,9 @@ def report():
 
 
 def schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS issued19(
+        h INTEGER, anchor INTEGER, symbol TEXT, learned REAL, adaptive REAL,
+        weight REAL, version TEXT, PRIMARY KEY(h,anchor,symbol)) WITHOUT ROWID""")
     db.execute("""CREATE TABLE IF NOT EXISTS shadow_log(
         h INTEGER,anchor INTEGER,symbol TEXT,issued INTEGER,payload TEXT,
         known INTEGER,outcome INTEGER,PRIMARY KEY(h,anchor,symbol))""")
@@ -182,6 +189,7 @@ def schema(db):
 
 
 def ingest(db,snapshot):
+    inserted=set()
     anchor=snapshot['as_of_ms']
     issued=snapshot['generated_ms']
     if not anchor<=issued<anchor+14400000:
@@ -193,8 +201,11 @@ def ingest(db,snapshot):
             vector(r)
             if r['as_of_ms']!=anchor:
                 raise ValueError('Wrong anchor')
-            db.execute('INSERT OR IGNORE INTO shadow_log VALUES(?,?,?,?,?,NULL,NULL)',
+            cursor=db.execute('INSERT OR IGNORE INTO shadow_log VALUES(?,?,?,?,?,NULL,NULL)',
                        (int(h),anchor,symbol,issued,json.dumps(r,allow_nan=False)))
+            if cursor.rowcount:
+                inserted.add((int(h),anchor,symbol))
+    return inserted
 
 
 def update(db,now,snapshot=None):
@@ -202,10 +213,11 @@ def update(db,now,snapshot=None):
     schema(db)
     with db:
         db.execute('BEGIN IMMEDIATE')
+        inserted=set()
         if snapshot:
             if snapshot['generated_ms']>now:
                 raise ValueError('Future snapshot')
-            ingest(db,snapshot)
+            inserted={k for k in ingest(db,snapshot) if now < k[1]+14400000}
         for h in HOURS:
             rows=[]
             for t,s,issued,raw,known,y in db.execute(
@@ -221,6 +233,7 @@ def update(db,now,snapshot=None):
                                    (known,y,h,t,s))
                 rows.append(dict(json.loads(raw),ms=t,symbol=s,issued=issued,known_ms=known,actual=y))
             result,log=replay(rows,now,h)
+            result['live19']=record(db,h,log,inserted)
             result['latest']=log[-30:]
             result['comparison18']=comparisons[str(h)]=paired(log)
             db.execute('INSERT OR REPLACE INTO shadow_state VALUES(?,?,?)',(h,now,json.dumps(result,allow_nan=False)))

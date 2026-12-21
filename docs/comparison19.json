@@ -1,0 +1,540 @@
+{
+  "4": {
+    "events": {
+      "train": 19,
+      "promote": 5,
+      "retain": 5,
+      "drift": 40,
+      "reject": 13
+    },
+    "n": 2697,
+    "base": 0.24977596026685794,
+    "learned": 0.25100323948089126,
+    "adaptive": 0.25025411105809064,
+    "bias": 0.007258229355189525,
+    "pending": 0,
+    "dates": 899,
+    "adjusted": 993,
+    "regimes": {
+      "normal": {
+        "n": 2124,
+        "base": 0.2494862411527929,
+        "learned": 0.25093160826609123,
+        "adaptive": 0.25025142856354526,
+        "bias": 0.016105834435625063
+      },
+      "volatile": {
+        "n": 573,
+        "base": 0.25084989289909904,
+        "learned": 0.25126876251795094,
+        "adaptive": 0.250264054545725,
+        "bias": -0.025538128744016543
+      }
+    },
+    "symbols": {
+      "AAVEUSDT": {
+        "n": 899,
+        "base": 0.2500269754590143,
+        "learned": 0.25081760634542527,
+        "adaptive": 0.2504584866754627,
+        "bias": 0.004564379618184842
+      },
+      "ETCUSDT": {
+        "n": 899,
+        "base": 0.24932626688970613,
+        "learned": 0.251524664576687,
+        "adaptive": 0.24995768924241507,
+        "bias": 0.016723481324952615
+      },
+      "FILUSDT": {
+        "n": 899,
+        "base": 0.2499746384518534,
+        "learned": 0.2506674475205616,
+        "adaptive": 0.25034615725639414,
+        "bias": 0.00048682712243111755
+      }
+    },
+    "worst": [
+      {
+        "ms": 1787385600000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.6291834877706087,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1796313600000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.62168715970913,
+        "p_up": 0.5001319227204196
+      },
+      {
+        "ms": 1787040000000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.61770008625291,
+        "p_up": 0.492909291608998
+      },
+      {
+        "ms": 1791619200000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.604383116452621,
+        "p_up": 0.604383116452621
+      },
+      {
+        "ms": 1796428800000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5971791662075523,
+        "p_up": 0.5971791662075523
+      },
+      {
+        "ms": 1787342400000,
+        "symbol": "AAVEUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.40939225582215144,
+        "p_up": 0.47069551775385327
+      },
+      {
+        "ms": 1787083200000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5899044400922598,
+        "p_up": 0.4906872018497232
+      },
+      {
+        "ms": 1791489600000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.42026501187097925,
+        "p_up": 0.42026501187097925
+      },
+      {
+        "ms": 1796313600000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5762347900669548,
+        "p_up": 0.49636617339067507
+      },
+      {
+        "ms": 1792036800000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5753433703291295,
+        "p_up": 0.5753433703291295
+      }
+    ]
+  },
+  "24": {
+    "events": {
+      "train": 3,
+      "drift": 8,
+      "reject": 2
+    },
+    "n": 447,
+    "base": 0.24788645098192919,
+    "learned": 0.24788645098192919,
+    "adaptive": 0.24788645098192919,
+    "bias": 0.03267711221070668,
+    "pending": 0,
+    "dates": 149,
+    "adjusted": 0,
+    "regimes": {
+      "normal": {
+        "n": 352,
+        "base": 0.24951887780588897,
+        "learned": 0.24951887780588897,
+        "adaptive": 0.24951887780588897,
+        "bias": 0.05882815500670096
+      },
+      "volatile": {
+        "n": 95,
+        "base": 0.24183788001315207,
+        "learned": 0.24183788001315207,
+        "adaptive": 0.24183788001315207,
+        "bias": -0.0642193832018195
+      }
+    },
+    "symbols": {
+      "AAVEUSDT": {
+        "n": 149,
+        "base": 0.24496424752899207,
+        "learned": 0.24496424752899207,
+        "adaptive": 0.24496424752899207,
+        "bias": 0.013694536732314291
+      },
+      "ETCUSDT": {
+        "n": 149,
+        "base": 0.24760894506461037,
+        "learned": 0.24760894506461037,
+        "adaptive": 0.24760894506461037,
+        "bias": 0.04990882672389488
+      },
+      "FILUSDT": {
+        "n": 149,
+        "base": 0.2510861603521852,
+        "learned": 0.2510861603521852,
+        "adaptive": 0.2510861603521852,
+        "bias": 0.03442797317591086
+      }
+    },
+    "worst": [
+      {
+        "ms": 1789891200000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.2691539313684787,
+        "p_up": 0.2691539313684787
+      },
+      {
+        "ms": 1787558400000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.2718275813347303,
+        "p_up": 0.2718275813347303
+      },
+      {
+        "ms": 1789804800000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.28118514461409394,
+        "p_up": 0.28118514461409394
+      },
+      {
+        "ms": 1787990400000,
+        "symbol": "AAVEUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.2910695113721545,
+        "p_up": 0.2910695113721545
+      },
+      {
+        "ms": 1787472000000,
+        "symbol": "AAVEUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.29325520544674233,
+        "p_up": 0.29325520544674233
+      },
+      {
+        "ms": 1789718400000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.3088493452726964,
+        "p_up": 0.3088493452726964
+      },
+      {
+        "ms": 1789632000000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.3131459651275568,
+        "p_up": 0.3131459651275568
+      },
+      {
+        "ms": 1787731200000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.32275847010138525,
+        "p_up": 0.32275847010138525
+      },
+      {
+        "ms": 1787472000000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.3336523594865332,
+        "p_up": 0.3336523594865332
+      },
+      {
+        "ms": 1788681600000,
+        "symbol": "FILUSDT",
+        "decision": "SHORT",
+        "actual": 1,
+        "adaptive_p": 0.38164968795416493,
+        "p_up": 0.38164968795416493
+      }
+    ]
+  },
+  "168": {
+    "events": {},
+    "n": 63,
+    "base": 0.25026617706418425,
+    "learned": 0.25026617706418425,
+    "adaptive": 0.25026617706418425,
+    "bias": 0.15120729508815187,
+    "pending": 0,
+    "dates": 21,
+    "adjusted": 0,
+    "regimes": {
+      "normal": {
+        "n": 47,
+        "base": 0.2503567905328427,
+        "learned": 0.2503567905328427,
+        "adaptive": 0.2503567905328427,
+        "bias": 0.20268211894794824
+      },
+      "volatile": {
+        "n": 16,
+        "base": 0.25,
+        "learned": 0.25,
+        "adaptive": 0.25,
+        "bias": 0.0
+      }
+    },
+    "symbols": {
+      "AAVEUSDT": {
+        "n": 21,
+        "base": 0.24985994186720822,
+        "learned": 0.24985994186720822,
+        "adaptive": 0.24985994186720822,
+        "bias": 0.07135145820794365
+      },
+      "ETCUSDT": {
+        "n": 21,
+        "base": 0.2503884053287922,
+        "learned": 0.2503884053287922,
+        "adaptive": 0.2503884053287922,
+        "bias": 0.21465502392626226
+      },
+      "FILUSDT": {
+        "n": 21,
+        "base": 0.25055018399655227,
+        "learned": 0.25055018399655227,
+        "adaptive": 0.25055018399655227,
+        "bias": 0.16761540313024964
+      }
+    },
+    "worst": [
+      {
+        "ms": 1796284800000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5092053456576326,
+        "p_up": 0.5092053456576326
+      },
+      {
+        "ms": 1796284800000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5047735039771654,
+        "p_up": 0.5047735039771654
+      },
+      {
+        "ms": 1792656000000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5021946214813582,
+        "p_up": 0.5021946214813582
+      },
+      {
+        "ms": 1793865600000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5014676421992158,
+        "p_up": 0.5014676421992158
+      },
+      {
+        "ms": 1792656000000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5013495066096719,
+        "p_up": 0.5013495066096719
+      },
+      {
+        "ms": 1795075200000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5011515902169943,
+        "p_up": 0.5011515902169943
+      },
+      {
+        "ms": 1795680000000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5007988193217207,
+        "p_up": 0.5007988193217207
+      },
+      {
+        "ms": 1794470400000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5006389437340777,
+        "p_up": 0.5006389437340777
+      },
+      {
+        "ms": 1792051200000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.4993691280367661,
+        "p_up": 0.4993691280367661
+      },
+      {
+        "ms": 1789632000000,
+        "symbol": "AAVEUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.49937425485246195,
+        "p_up": 0.49937425485246195
+      }
+    ]
+  },
+  "720": {
+    "events": {},
+    "n": 12,
+    "base": 0.25,
+    "learned": 0.25,
+    "adaptive": 0.25,
+    "bias": -0.16666666666666666,
+    "pending": 0,
+    "dates": 4,
+    "adjusted": 0,
+    "regimes": {
+      "normal": {
+        "n": 8,
+        "base": 0.25,
+        "learned": 0.25,
+        "adaptive": 0.25,
+        "bias": 0.0
+      },
+      "volatile": {
+        "n": 4,
+        "base": 0.25,
+        "learned": 0.25,
+        "adaptive": 0.25,
+        "bias": -0.5
+      }
+    },
+    "symbols": {
+      "AAVEUSDT": {
+        "n": 4,
+        "base": 0.25,
+        "learned": 0.25,
+        "adaptive": 0.25,
+        "bias": -0.25
+      },
+      "ETCUSDT": {
+        "n": 4,
+        "base": 0.25,
+        "learned": 0.25,
+        "adaptive": 0.25,
+        "bias": 0.0
+      },
+      "FILUSDT": {
+        "n": 4,
+        "base": 0.25,
+        "learned": 0.25,
+        "adaptive": 0.25,
+        "bias": -0.25
+      }
+    },
+    "worst": [
+      {
+        "ms": 1792569600000,
+        "symbol": "AAVEUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1792569600000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1792569600000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1789977600000,
+        "symbol": "AAVEUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1789977600000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 0,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1789977600000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1787385600000,
+        "symbol": "AAVEUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1787385600000,
+        "symbol": "ETCUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1787385600000,
+        "symbol": "FILUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      },
+      {
+        "ms": 1784793600000,
+        "symbol": "AAVEUSDT",
+        "decision": "HOLD",
+        "actual": 1,
+        "adaptive_p": 0.5,
+        "p_up": 0.5
+      }
+    ]
+  }
+}
