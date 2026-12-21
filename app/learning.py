@@ -8,6 +8,7 @@ from statistics import fmean
 import numpy as np
 from fastapi import APIRouter,HTTPException
 from .ensemble import NAMES
+from .calibration import paired
 from .history import connect
 
 router=APIRouter(prefix='/learning')
@@ -197,6 +198,7 @@ def ingest(db,snapshot):
 
 
 def update(db,now,snapshot=None):
+    comparisons={}
     schema(db)
     with db:
         db.execute('BEGIN IMMEDIATE')
@@ -220,7 +222,9 @@ def update(db,now,snapshot=None):
                 rows.append(dict(json.loads(raw),ms=t,symbol=s,issued=issued,known_ms=known,actual=y))
             result,log=replay(rows,now,h)
             result['latest']=log[-30:]
+            result['comparison18']=comparisons[str(h)]=paired(log)
             db.execute('INSERT OR REPLACE INTO shadow_state VALUES(?,?,?)',(h,now,json.dumps(result,allow_nan=False)))
+    return comparisons
 
 
 @router.get('/current')

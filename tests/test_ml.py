@@ -20,7 +20,7 @@ class MLReport(unittest.TestCase):
 
 
 @unittest.skipUnless(all(importlib.util.find_spec(name) for name in
-    ('pandas','sklearn','xgboost','lightgbm','catboost')), 'optional ML dependencies')
+    ('pandas','sklearn','joblib')), 'optional ML dependencies')
 class ML(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -54,5 +54,7 @@ class ML(unittest.TestCase):
         self.assertAlmostEqual(r['brier'],.04)
         self.assertAlmostEqual(r['ece'],.2)
 
+    @unittest.skipUnless(all(importlib.util.find_spec(k) for k in
+        ('xgboost','lightgbm','catboost')), 'optional boosting packages')
     def test_algorithms(self):
         self.assertEqual(len(self.m.models()),7)

@@ -1,0 +1,274 @@
+{
+  "raw8": {
+    "symbols": [
+      "LINKUSDT",
+      "AVAXUSDT",
+      "DOTUSDT"
+    ],
+    "hours": {
+      "4": {
+        "n": 2697,
+        "dates": 899,
+        "original": {
+          "brier": 0.24969099503951384,
+          "signals": 5,
+          "correct": 2
+        },
+        "candidate": {
+          "brier": 0.24963548544800498,
+          "signals": 2,
+          "correct": 1
+        },
+        "hold_reasons": {
+          "low_confidence": 2640,
+          "no_consensus": 1195,
+          "too_few_models": 1015,
+          "disagreement": 5,
+          "no_edge": 434
+        }
+      },
+      "24": {
+        "n": 447,
+        "dates": 149,
+        "original": {
+          "brier": 0.2509471070077209,
+          "signals": 1,
+          "correct": 0
+        },
+        "candidate": {
+          "brier": 0.25039324396210816,
+          "signals": 1,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "too_few_models": 310,
+          "low_confidence": 446,
+          "no_consensus": 368,
+          "no_edge": 123
+        }
+      },
+      "168": {
+        "n": 63,
+        "dates": 21,
+        "original": {
+          "brier": 0.2501843779377872,
+          "signals": 0,
+          "correct": 0
+        },
+        "candidate": {
+          "brier": 0.250177360857368,
+          "signals": 0,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "insufficient_dates": 31,
+          "too_few_models": 63,
+          "low_confidence": 63,
+          "no_consensus": 63,
+          "no_edge": 25
+        }
+      },
+      "720": {
+        "n": 12,
+        "dates": 4,
+        "original": {
+          "brier": 0.25,
+          "signals": 0,
+          "correct": 0
+        },
+        "candidate": {
+          "brier": 0.25,
+          "signals": 0,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "insufficient_dates": 12,
+          "too_few_models": 12,
+          "low_confidence": 12,
+          "no_consensus": 12
+        }
+      }
+    }
+  },
+  "raw10": {
+    "symbols": [
+      "ATOMUSDT",
+      "NEARUSDT",
+      "UNIUSDT"
+    ],
+    "hours": {
+      "4": {
+        "n": 2697,
+        "dates": 899,
+        "original": {
+          "brier": 0.24922318563549375,
+          "signals": 1,
+          "correct": 1
+        },
+        "candidate": {
+          "brier": 0.24934060172001496,
+          "signals": 0,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "low_confidence": 2691,
+          "no_consensus": 677,
+          "too_few_models": 580,
+          "no_edge": 246,
+          "disagreement": 2
+        }
+      },
+      "24": {
+        "n": 447,
+        "dates": 149,
+        "original": {
+          "brier": 0.25097933955147006,
+          "signals": 20,
+          "correct": 12
+        },
+        "candidate": {
+          "brier": 0.25025356123726744,
+          "signals": 8,
+          "correct": 5
+        },
+        "hold_reasons": {
+          "too_few_models": 323,
+          "low_confidence": 394,
+          "no_consensus": 379,
+          "disagreement": 25,
+          "no_edge": 160
+        }
+      },
+      "168": {
+        "n": 63,
+        "dates": 21,
+        "original": {
+          "brier": 0.2505137183001238,
+          "signals": 0,
+          "correct": 0
+        },
+        "candidate": {
+          "brier": 0.2504991344567593,
+          "signals": 0,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "insufficient_dates": 31,
+          "too_few_models": 41,
+          "low_confidence": 63,
+          "no_consensus": 48
+        }
+      },
+      "720": {
+        "n": 12,
+        "dates": 4,
+        "original": {
+          "brier": 0.25,
+          "signals": 0,
+          "correct": 0
+        },
+        "candidate": {
+          "brier": 0.25,
+          "signals": 0,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "insufficient_dates": 12,
+          "too_few_models": 12,
+          "low_confidence": 12,
+          "no_consensus": 12
+        }
+      }
+    }
+  },
+  "raw11": {
+    "symbols": [
+      "AAVEUSDT",
+      "ETCUSDT",
+      "FILUSDT"
+    ],
+    "hours": {
+      "4": {
+        "n": 2697,
+        "dates": 899,
+        "original": {
+          "brier": 0.24977596026685794,
+          "signals": 0,
+          "correct": 0
+        },
+        "candidate": {
+          "brier": 0.2497936919385237,
+          "signals": 0,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "low_confidence": 2683,
+          "no_consensus": 1287,
+          "too_few_models": 1212,
+          "no_edge": 853
+        }
+      },
+      "24": {
+        "n": 447,
+        "dates": 149,
+        "original": {
+          "brier": 0.24788645098192919,
+          "signals": 3,
+          "correct": 0
+        },
+        "candidate": {
+          "brier": 0.2489446244050337,
+          "signals": 3,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "too_few_models": 194,
+          "low_confidence": 411,
+          "no_consensus": 314,
+          "disagreement": 5,
+          "no_edge": 72
+        }
+      },
+      "168": {
+        "n": 63,
+        "dates": 21,
+        "original": {
+          "brier": 0.25026617706418425,
+          "signals": 0,
+          "correct": 0
+        },
+        "candidate": {
+          "brier": 0.2502600180801253,
+          "signals": 0,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "insufficient_dates": 35,
+          "too_few_models": 63,
+          "low_confidence": 63,
+          "no_consensus": 63
+        }
+      },
+      "720": {
+        "n": 12,
+        "dates": 4,
+        "original": {
+          "brier": 0.25,
+          "signals": 0,
+          "correct": 0
+        },
+        "candidate": {
+          "brier": 0.25,
+          "signals": 0,
+          "correct": 0
+        },
+        "hold_reasons": {
+          "insufficient_dates": 12,
+          "too_few_models": 12,
+          "low_confidence": 12,
+          "no_consensus": 12
+        }
+      }
+    }
+  }
+}

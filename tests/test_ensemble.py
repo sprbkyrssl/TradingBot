@@ -47,7 +47,7 @@ class Ensemble(unittest.TestCase):
             for h,d in r['hours'].items():
                 self.assertEqual(d['n'],sum(d['counts'].values()))
 
-    @unittest.skipUnless(all(find_spec(k) for k in ('pandas','sklearn','catboost','lightgbm','xgboost')),'ML deps')
+    @unittest.skipUnless(all(find_spec(k) for k in ('pandas','sklearn','joblib')),'ML deps')
     def test_shortlist_replay(self):
         from scan8 import current
         from evaluate8 import NEW,ROOT

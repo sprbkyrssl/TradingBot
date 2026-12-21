@@ -32,6 +32,22 @@ def current(symbols,end,directory):
     return result
 
 
+def persist(db, result, directory, now):
+    from app.history import save
+    from app.learning import update
+    end = result['as_of_ms']
+    if not end <= now < end + STEP:
+        raise ValueError('Stale scan')
+    # Keep only validated symbols. Missing instruments stay pending until available.
+    for symbol in result['hours'].get('4', {}):
+        bars, _ = json.loads((directory / (symbol+'.json')).read_text())
+        for i in (0, 1500):
+            start = end - (3000-i)*STEP
+            save(db, symbol, '4h', start, start+1500*STEP, bars[i:i+1500])
+    result['generated_ms'] = now
+    result['comparison18'] = update(db, now, result)
+
+
 def main():
     scan=latest()
     if scan['stale']:
@@ -43,11 +59,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         collect(Path(tmp),symbols,end)
         result=current(symbols,end,Path(tmp))
-    result['scan_ms']=scan['as_of_ms']
-    result['generated_ms']=int(time.time()*1000)
-    from app.learning import update,connect,closing
-    with closing(connect()) as db:
-        update(db,result["generated_ms"],result)
+        result['scan_ms']=scan['as_of_ms']
+        from app.history import connect, closing
+        with closing(connect()) as db:
+            persist(db,result,Path(tmp),int(time.time()*1000))
     target=path().with_name('ensemble_current.json')
     temp=target.with_suffix('.tmp')
     temp.write_text(json.dumps(result,indent=2,allow_nan=False))

@@ -15,9 +15,6 @@ from sklearn.linear_model import LogisticRegression,Ridge
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
-from xgboost import XGBClassifier
-from lightgbm import LGBMClassifier
-from catboost import CatBoostClassifier
 from app.models import STEP,HORIZONS
 
 SYMS=['BTCUSDT','ETHUSDT','SOLUSDT']
@@ -64,6 +61,9 @@ def splits(k,fold):
 
 
 def models():
+    from xgboost import XGBClassifier
+    from lightgbm import LGBMClassifier
+    from catboost import CatBoostClassifier
     return dict(logistic=LogisticRegression(C=.1,max_iter=500),
         forest=RandomForestClassifier(n_estimators=48,max_depth=5,min_samples_leaf=40,random_state=7,n_jobs=1),
         xgboost=XGBClassifier(n_estimators=45,max_depth=3,learning_rate=.05,random_state=7,n_jobs=1),

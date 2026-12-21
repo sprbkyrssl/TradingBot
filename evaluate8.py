@@ -2,6 +2,7 @@
 from experiment71 import (np,ROOT,json,DEV,frame,enriched,fit,predict,dataset,arima,
                           HORIZONS,STEP,START)
 from app.ensemble import Pool
+from app.calibration import Calibration
 from collections import Counter
 from pathlib import Path
 
@@ -42,6 +43,7 @@ def summary(rows):
 def evaluate(frames,fs,h,targets=NEW,start=START):
     k=h//4
     pool=Pool()
+    calibration=Calibration()
     models=build(frames,fs,k)
     records=[]
     for symbols,a,b in [(DEV,1500,2100),(targets,2100,3000)]:
@@ -50,15 +52,19 @@ def evaluate(frames,fs,h,targets=NEW,start=START):
         matrix={s:votes(models,frames,fs,s,ids,k) for s in symbols}
         for j,i in enumerate(ids):
             # Resolve every symbol at this origin as a batch before updating.
+            batch=[]
             groups={'normal':[], 'volatile':[]}
             for s in symbols:
                 regime='volatile' if fs[s].vol_ratio.iloc[i]>1.2 else 'normal'
                 p=matrix[s][j]
                 r=pool.decide(origin+(i+1)*STEP,regime,p)
+                r['shadow18']=calibration.score(r)
                 y=int(frames[s].close.iloc[i+k]>frames[s].close.iloc[i])
                 groups[regime].append((p,y))
-                if a==2100:
-                    records.append(dict(**r,symbol=s,actual=y))
+                batch.append(dict(**r,symbol=s,actual=y))
+            calibration.settle(int(origin+(i+k+1)*STEP),batch)
+            if a==2100:
+                records.extend(batch)
             for regime,items in groups.items():
                 if items:
                     pool.observe(int(origin+(i+k+1)*STEP),regime,*zip(*items))
@@ -67,6 +73,7 @@ def evaluate(frames,fs,h,targets=NEW,start=START):
         p=votes(models,frames,fs,s,np.array([2999]),k)[0]
         regime='volatile' if fs[s].vol_ratio.iloc[-1]>1.2 else 'normal'
         latest[s]=pool.decide(start+3000*STEP,regime,p)
+        latest[s]['shadow18']=calibration.score(latest[s])
     return dict(**summary(records),latest=latest,
                 by_asset={s:summary([r for r in records if r['symbol']==s]) for s in targets}),records
 

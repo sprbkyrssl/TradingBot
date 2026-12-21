@@ -1,12 +1,12 @@
 import json
 import unittest
 from pathlib import Path
-from tests.test_ml import ML
 from fastapi.testclient import TestClient
 from app.main import app
 
-optional=getattr(ML,'__unittest_skip__',False)
-del ML
+from importlib.util import find_spec
+
+optional=not all(find_spec(k) for k in ('pandas','sklearn','joblib'))
 
 
 class Report71(unittest.TestCase):
