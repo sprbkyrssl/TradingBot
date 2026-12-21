@@ -1,0 +1,494 @@
+{
+  "trading": false,
+  "as_of_ms": 1797739200000,
+  "hours": {
+    "4": {
+      "n": 2697,
+      "counts": {
+        "HOLD": 2692,
+        "SHORT": 4,
+        "LONG": 1
+      },
+      "brier": 0.24969099503951384,
+      "equal_brier": 0.2494969455450057,
+      "selective_accuracy": 0.4,
+      "latest": {
+        "LINKUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.48259508541937884,
+            "futures": 0.4767941238883781,
+            "forest": 0.4745260895040024,
+            "arima": 0.5128164843089329
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "no_edge",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "AVAXUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.4797912035625006,
+            "futures": 0.47716345206595573,
+            "forest": 0.4763220675152292,
+            "arima": 0.5318607725823767
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "no_edge",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "DOTUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.4823238683705823,
+            "futures": 0.4773595261365443,
+            "forest": 0.47496023821366223,
+            "arima": 0.5067638351302063
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "no_edge",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        }
+      },
+      "by_asset": {
+        "LINKUSDT": {
+          "n": 899,
+          "counts": {
+            "HOLD": 898,
+            "SHORT": 1
+          },
+          "brier": 0.24944312113852646,
+          "equal_brier": 0.24938258999261426,
+          "selective_accuracy": 0.0
+        },
+        "AVAXUSDT": {
+          "n": 899,
+          "counts": {
+            "HOLD": 895,
+            "SHORT": 3,
+            "LONG": 1
+          },
+          "brier": 0.24973649471351195,
+          "equal_brier": 0.24924433210961913,
+          "selective_accuracy": 0.5
+        },
+        "DOTUSDT": {
+          "n": 899,
+          "counts": {
+            "HOLD": 899
+          },
+          "brier": 0.24989336926650305,
+          "equal_brier": 0.24986391453278364,
+          "selective_accuracy": null
+        }
+      }
+    },
+    "24": {
+      "n": 447,
+      "counts": {
+        "HOLD": 446,
+        "SHORT": 1
+      },
+      "brier": 0.2509471070077209,
+      "equal_brier": 0.250556652398601,
+      "selective_accuracy": 0.0,
+      "latest": {
+        "LINKUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.4926954736645407,
+          "confidence": 1.460905267091861,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.5037704939452438,
+            "futures": 0.5084567500806273,
+            "forest": 0.4926954736645407,
+            "arima": 0.5048568610348716
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 1.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "AVAXUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.49274209868338387,
+          "confidence": 1.4515802633232266,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.5189981118685288,
+            "futures": 0.5202236014865341,
+            "forest": 0.49274209868338387,
+            "arima": 0.5120711589754096
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 1.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "DOTUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.49266240680809315,
+          "confidence": 1.467518638381371,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.5146735566430368,
+            "futures": 0.5097941852848721,
+            "forest": 0.49266240680809315,
+            "arima": 0.5026712635529464
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 1.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        }
+      },
+      "by_asset": {
+        "LINKUSDT": {
+          "n": 149,
+          "counts": {
+            "HOLD": 148,
+            "SHORT": 1
+          },
+          "brier": 0.2508915015296834,
+          "equal_brier": 0.25007049324528496,
+          "selective_accuracy": 0.0
+        },
+        "AVAXUSDT": {
+          "n": 149,
+          "counts": {
+            "HOLD": 149
+          },
+          "brier": 0.251198363628528,
+          "equal_brier": 0.2502199433528106,
+          "selective_accuracy": null
+        },
+        "DOTUSDT": {
+          "n": 149,
+          "counts": {
+            "HOLD": 149
+          },
+          "brier": 0.2507514558649513,
+          "equal_brier": 0.25137952059770746,
+          "selective_accuracy": null
+        }
+      }
+    },
+    "168": {
+      "n": 63,
+      "counts": {
+        "HOLD": 63
+      },
+      "brier": 0.2501843779377872,
+      "equal_brier": 0.2620642309759649,
+      "selective_accuracy": null,
+      "latest": {
+        "LINKUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 32,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.4628071361719643,
+            "futures": 0.5090702934891977,
+            "forest": 0.3738289493191402,
+            "arima": 0.5018357601886603
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "no_edge",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "AVAXUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 32,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.5372836143707962,
+            "futures": 0.5116405724288055,
+            "forest": 0.38253899676312125,
+            "arima": 0.5045630672221257
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "no_edge",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "DOTUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 32,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.48365303347676203,
+            "futures": 0.5080060032845751,
+            "forest": 0.4065661507836934,
+            "arima": 0.5010096491893519
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "no_edge",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        }
+      },
+      "by_asset": {
+        "LINKUSDT": {
+          "n": 21,
+          "counts": {
+            "HOLD": 21
+          },
+          "brier": 0.2503513981277663,
+          "equal_brier": 0.2651630001815582,
+          "selective_accuracy": null
+        },
+        "AVAXUSDT": {
+          "n": 21,
+          "counts": {
+            "HOLD": 21
+          },
+          "brier": 0.2501338970644479,
+          "equal_brier": 0.2457264621369371,
+          "selective_accuracy": null
+        },
+        "DOTUSDT": {
+          "n": 21,
+          "counts": {
+            "HOLD": 21
+          },
+          "brier": 0.25006783862114745,
+          "equal_brier": 0.27530323060939926,
+          "selective_accuracy": null
+        }
+      }
+    },
+    "720": {
+      "n": 12,
+      "counts": {
+        "HOLD": 12
+      },
+      "brier": 0.25,
+      "equal_brier": 0.2822082878513718,
+      "selective_accuracy": null,
+      "latest": {
+        "LINKUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 7,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.29494509907561606,
+            "futures": 0.3742633012655197,
+            "forest": 0.2837945944487929,
+            "arima": 0.5008867588162279
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "insufficient_dates",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "AVAXUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 7,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.3164956771260421,
+            "futures": 0.3768254420507385,
+            "forest": 0.2987323697163813,
+            "arima": 0.5022042077223118
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "insufficient_dates",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "DOTUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 7,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.29607719788522346,
+            "futures": 0.37555560619663775,
+            "forest": 0.2579495889457922,
+            "arima": 0.5004877072919626
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "insufficient_dates",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        }
+      },
+      "by_asset": {
+        "LINKUSDT": {
+          "n": 4,
+          "counts": {
+            "HOLD": 4
+          },
+          "brier": 0.25,
+          "equal_brier": 0.26752589367141744,
+          "selective_accuracy": null
+        },
+        "AVAXUSDT": {
+          "n": 4,
+          "counts": {
+            "HOLD": 4
+          },
+          "brier": 0.25,
+          "equal_brier": 0.26014219090666646,
+          "selective_accuracy": null
+        },
+        "DOTUSDT": {
+          "n": 4,
+          "counts": {
+            "HOLD": 4
+          },
+          "brier": 0.25,
+          "equal_brier": 0.31895677897603153,
+          "selective_accuracy": null
+        }
+      }
+    }
+  }
+}

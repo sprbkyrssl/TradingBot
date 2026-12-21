@@ -1,0 +1,239 @@
+"""Binance USD-M demo only. No matching-engine order endpoint."""
+import hashlib
+import hmac
+import http.client
+import json
+import time
+from contextlib import closing
+from decimal import Decimal as D, DecimalException
+from typing import Literal
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+from . import demo_keys
+from .history import connect
+
+HOST='demo-fapi.binance.com'
+CAP=D('50')
+ACCOUNT='/fapi/v3/account'
+CHECK='/fapi/v1/order/test'
+MODE='/fapi/v1/positionSide/dual'
+
+
+def local(request:Request,response:Response):
+    response.headers['Cache-Control']='no-store'
+    if request.url.hostname not in ('localhost','127.0.0.1','::1','testserver') or request.headers.get('x-bqa-demo')!='testnet':
+        raise HTTPException(403,'Локальный Testnet отключён для этого запроса')
+    if request.headers.get('origin') not in (None,str(request.base_url).rstrip('/')):
+        raise HTTPException(403,'Проверьте источник запроса')
+
+
+router=APIRouter(prefix='/testnet',dependencies=[Depends(local)])
+
+
+class Draft(BaseModel,extra='forbid'):
+    symbol:str=Field(pattern='^[A-Z0-9]{1,24}USDT$')
+    side:Literal['BUY','SELL']
+    quantity:D=Field(gt=0,max_digits=20,decimal_places=10,le=10**9)
+    price:D=Field(gt=0,max_digits=20,decimal_places=10,le=10**9)
+    capital:D=Field(default=D('50'),gt=0,le=50,max_digits=6,decimal_places=2)
+
+
+def fail(msg,code=422):
+    raise HTTPException(code,msg)
+
+
+def num(x):
+    v=D(str(x))
+    if not v.is_finite() or abs(v)>D('1e22'):
+        raise ValueError()
+    return v
+
+
+def public(route,**params):
+    if route not in ('time','exchangeInfo','premiumIndex'):
+        fail('Недоступный метод')
+    try:
+        r=httpx.get('https://'+HOST+'/fapi/v1/'+route,params=params,timeout=15,follow_redirects=False)
+        r.raise_for_status()
+        return r.json()
+    except (httpx.HTTPError,ValueError):
+        fail('Testnet не отвечает или ограничил запросы',502)
+
+
+def clock():
+    result=public('time')
+    ts=result.get('serverTime') if isinstance(result,dict) else None
+    if type(ts)!=int or abs(ts-time.time()*1000)>30000:
+        fail('Проверьте синхронизацию времени и доступность Testnet',502)
+    return ts
+
+
+def signed(route,pair,params=None):
+    if route not in (ACCOUNT,MODE,CHECK):
+        fail('Недоступный метод')
+    method='POST' if route==CHECK else 'GET'
+    query=urlencode(dict(params or {},recvWindow=5000,timestamp=clock()))
+    signature=hmac.new(pair[1].encode(),query.encode(),hashlib.sha256).hexdigest()
+    wire=query+'&signature='+signature
+    # Keep signed URLs away from normal httpx INFO logging. No proxy or redirects.
+    try:
+        with closing(http.client.HTTPSConnection(HOST,timeout=12)) as conn:
+            conn.request(method,route if method=='POST' else route+'?'+wire,
+                         body=wire if method=='POST' else None,
+                         headers={'X-MBX-APIKEY':pair[0],'Content-Type':'application/x-www-form-urlencoded'})
+            response=conn.getresponse()
+            if response.status in (418, 429):
+                fail('Binance Demo ограничил запросы. Повторите проверку позже.', 429)
+            if response.status in (401, 403):
+                fail('Доступ отклонён. Проверьте демо-ключ, разрешения и ограничения IP.', 403)
+            if response.status!=200:
+                fail('Testnet отклонил запрос. Проверьте права демосчёта и параметры.',502)
+            data=json.loads(response.read(4000000))
+            if not isinstance(data,dict) or 'code' in data:
+                fail('Неожиданный ответ Testnet',502)
+            return data
+    except (OSError,http.client.HTTPException,ValueError):
+        fail('Ошибка подключения к демосчёту',502)
+
+
+def credentials():
+    try:
+        return demo_keys.read()
+    except Exception:
+        fail('Нет доступа к демо-ключам в хранилище ОС',409)
+
+
+def schema(db):
+    db.execute('CREATE TABLE IF NOT EXISTS demo_lock(id INTEGER PRIMARY KEY, enabled INTEGER)')
+    db.execute('CREATE TABLE IF NOT EXISTS demo_checks(symbol TEXT PRIMARY KEY, stamp INTEGER)')
+
+
+def enabled():
+    with closing(connect()) as db:
+        schema(db)
+        return db.execute('SELECT enabled FROM demo_lock WHERE id=1').fetchone()==(1,)
+
+
+def require_on():
+    if not enabled():
+        fail('Сначала включите Testnet',409)
+
+
+@router.post('/mode/{mode}')
+def control(mode:Literal['enable','stop']):
+    with closing(connect()) as db,db:
+        schema(db)
+        db.execute('INSERT OR REPLACE INTO demo_lock VALUES(1,?)',(int(mode=='enable'),))
+    return status()
+
+
+@router.get('/status')
+def status():
+    return dict(host=HOST,enabled=enabled(),real_trading=False,execution=False,cap=str(CAP))
+
+
+@router.get('/ping')
+def ping():
+    return dict(**status(),server_ms=clock())
+
+
+def account_data(pair):
+    data=signed(ACCOUNT,pair)
+    try:
+        usdt=next(x for x in data['assets'] if x['asset']=='USDT')
+        if not isinstance(data['positions'], list):
+            raise ValueError('positions')
+        positions=[]
+        for p in data['positions']:
+            qty=num(p['positionAmt'])
+            if qty:
+                positions.append(dict(symbol=p['symbol'],side=p['positionSide'],amount=str(qty),
+                    notional=str(num(p['notional'])),pnl=str(num(p['unrealizedProfit']))))
+        return dict(synced_ms=time.time_ns() // 1_000_000,
+                    margin_balance=str(num(usdt['marginBalance'])) if 'marginBalance' in usdt else None,
+                    unrealized_pnl=str(num(usdt['unrealizedProfit'])) if 'unrealizedProfit' in usdt else None,
+                    balance=str(num(usdt['walletBalance'])),available=str(num(usdt['availableBalance'])),
+                    positions=positions,margin_orders=str(num(data['totalOpenOrderInitialMargin'])))
+    except (KeyError,TypeError,StopIteration,ValueError,DecimalException):
+        fail('Неполные данные демосчёта',502)
+
+
+@router.get('/account')
+def account():
+    require_on()
+    snapshot = account_data(credentials())
+    require_on()
+    return snapshot
+
+
+def validate(d,info,mark):
+    try:
+        c=next(x for x in info['symbols'] if x['symbol']==d.symbol)
+        if (c['contractType'],c['quoteAsset'],c['status'])!=('PERPETUAL','USDT','TRADING') or 'LIMIT' not in c['orderTypes']:
+            fail('Нужен активный бессрочный контракт USDT с LIMIT')
+        filters={x['filterType']:x for x in c['filters']}
+        p,q=filters['PRICE_FILTER'],filters['LOT_SIZE']
+        if not num(p['minPrice'])<=d.price<=num(p['maxPrice']) or d.price%num(p['tickSize']):
+            fail('Неверный шаг или диапазон цены')
+        if not num(q['minQty'])<=d.quantity<=num(q['maxQty']) or d.quantity%num(q['stepSize']):
+            fail('Неверный шаг или диапазон количества')
+        limit=num(filters['MIN_NOTIONAL']['notional'])
+        ref=num(mark['markPrice'])
+        if mark['symbol']!=d.symbol or ref<=0 or abs(time.time()*1000-int(mark['time']))>120000:
+            fail('Неактуальная цена маркировки',502)
+        if 'PERCENT_PRICE' in filters:
+            band=filters['PERCENT_PRICE']
+            if not ref*num(band['multiplierDown'])<=d.price<=ref*num(band['multiplierUp']):
+                fail('Цена вне диапазона маркировки')
+        amount=d.price*d.quantity
+        if amount<limit:
+            fail('Минимальный номинал '+str(limit)+' USDT')
+        if max(d.price,ref)*d.quantity>d.capital:
+            fail('Превышен лимит номинала в USDT')
+        return dict(symbol=d.symbol,notional=str(amount),min_notional=str(limit),tick=p['tickSize'],
+                    step=q['stepSize'],mark=str(ref),execution=False)
+    except (KeyError,TypeError,StopIteration,ValueError,DecimalException):
+        fail('Неизвестный контракт или неполные фильтры',422)
+
+
+@router.post('/preview')
+def preview(d:Draft):
+    return validate(d,public('exchangeInfo'),public('premiumIndex',symbol=d.symbol))
+
+
+def reserve(symbol):
+    with closing(connect()) as db,db:
+        schema(db)
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute('SELECT enabled FROM demo_lock WHERE id=1').fetchone()!=(1,):
+            fail('Testnet остановлен',409)
+        now=int(time.time())
+        row=db.execute('SELECT stamp FROM demo_checks WHERE symbol=?',(symbol,)).fetchone()
+        if row and now-row[0]<14400:
+            fail('Проверка этой пары уже отправлялась за последние четыре часа',409)
+        db.execute('INSERT OR REPLACE INTO demo_checks VALUES(?,?)',(symbol,now))
+
+
+@router.post('/check')
+def check(d:Draft):
+    require_on()
+    pair=credentials()
+    result=preview(d)
+    a=account_data(pair)
+    if a['positions'] or num(a['margin_orders'])!=0:
+        fail('Для проверки нужен демосчёт без позиций и занятой заявками маржи',409)
+    if num(a['available'])<max(num(result['notional']),num(result['mark'])*d.quantity):
+        fail('Недостаточно доступных USDT')
+    dual=signed(MODE,pair).get('dualSidePosition')
+    if type(dual)!=bool:
+        fail('Неизвестный режим позиций',502)
+    args=dict(symbol=d.symbol,side=d.side,type='LIMIT',timeInForce='GTC',
+              quantity=format(d.quantity,'f'),price=format(d.price,'f'),
+              positionSide=('LONG' if d.side=='BUY' else 'SHORT') if dual else 'BOTH')
+    reserve(d.symbol)
+    require_on()
+    signed(CHECK,pair,args)
+    return dict(**result,verified=True)

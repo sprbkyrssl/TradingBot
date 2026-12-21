@@ -1,0 +1,475 @@
+{
+  "trading": false,
+  "as_of_ms": 1797739200000,
+  "hours": {
+    "4": {
+      "n": 2697,
+      "counts": {
+        "HOLD": 2697
+      },
+      "brier": 0.24977596026685794,
+      "equal_brier": 0.24977786384387035,
+      "selective_accuracy": null,
+      "latest": {
+        "AAVEUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.4764187295140237,
+          "confidence": 4.716254097195261,
+          "disagreement": 0.002483047072621425,
+          "votes": {
+            "technical": 0.4761330257573975,
+            "futures": 0.4772596279031377,
+            "forest": 0.47477658083051627,
+            "arima": 0.5068791559603151
+          },
+          "weights": {
+            "technical": 0.24064850588175796,
+            "futures": 0.5298821166340354,
+            "forest": 0.2294693774842066,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "low_confidence"
+          ]
+        },
+        "ETCUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.47628263591508985,
+          "confidence": 4.743472816982031,
+          "disagreement": 0.005569921525113097,
+          "votes": {
+            "technical": 0.477853994481114,
+            "futures": 0.4773006032044217,
+            "forest": 0.4722840729560009,
+            "arima": 0.5169536247723506
+          },
+          "weights": {
+            "technical": 0.24064850588175796,
+            "futures": 0.5298821166340354,
+            "forest": 0.2294693774842066,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "low_confidence"
+          ]
+        },
+        "FILUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.47983784546825037,
+          "confidence": 4.032430906349926,
+          "disagreement": 0.009560110220946105,
+          "votes": {
+            "technical": 0.48642268238696895,
+            "futures": 0.47686257216602285,
+            "forest": 0.4798026030707494,
+            "arima": 0.5080878754229184
+          },
+          "weights": {
+            "technical": 0.24064850588175796,
+            "futures": 0.5298821166340354,
+            "forest": 0.2294693774842066,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "low_confidence"
+          ]
+        }
+      },
+      "by_asset": {
+        "AAVEUSDT": {
+          "n": 899,
+          "counts": {
+            "HOLD": 899
+          },
+          "brier": 0.25002697545901437,
+          "equal_brier": 0.2498191097058582,
+          "selective_accuracy": null
+        },
+        "ETCUSDT": {
+          "n": 899,
+          "counts": {
+            "HOLD": 899
+          },
+          "brier": 0.24932626688970613,
+          "equal_brier": 0.2497181044572772,
+          "selective_accuracy": null
+        },
+        "FILUSDT": {
+          "n": 899,
+          "counts": {
+            "HOLD": 899
+          },
+          "brier": 0.24997463845185333,
+          "equal_brier": 0.24979637736847554,
+          "selective_accuracy": null
+        }
+      }
+    },
+    "24": {
+      "n": 447,
+      "counts": {
+        "HOLD": 444,
+        "SHORT": 3
+      },
+      "brier": 0.24788645098192924,
+      "equal_brier": 0.25021235788557555,
+      "selective_accuracy": 0.0,
+      "latest": {
+        "AAVEUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.50564471650475,
+          "confidence": 1.1289433009499916,
+          "disagreement": 0.021055032355441317,
+          "votes": {
+            "technical": 0.46948056858768933,
+            "futures": 0.5137971310388252,
+            "forest": 0.49274209868338387,
+            "arima": 0.502741202617953
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.6128044642036183,
+            "forest": 0.3871955357963817,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "ETCUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.5009007009937304,
+          "confidence": 0.18014019874608156,
+          "disagreement": 0.013337717467044652,
+          "votes": {
+            "technical": 0.4696523136001507,
+            "futures": 0.5060650056546835,
+            "forest": 0.49272728818763883,
+            "arima": 0.5065824933562321
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.6128044642036183,
+            "forest": 0.3871955357963817,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "FILUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 120,
+          "p_up": 0.5127825522806828,
+          "confidence": 2.5565104561365626,
+          "disagreement": 0.03272722536661021,
+          "votes": {
+            "technical": 0.45977939509856924,
+            "futures": 0.5254543878416363,
+            "forest": 0.4927271624750261,
+            "arima": 0.5031466344228444
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.6128044642036183,
+            "forest": 0.3871955357963817,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "low_confidence",
+            "no_consensus"
+          ]
+        }
+      },
+      "by_asset": {
+        "AAVEUSDT": {
+          "n": 149,
+          "counts": {
+            "HOLD": 149
+          },
+          "brier": 0.24496424752899207,
+          "equal_brier": 0.24922516573602557,
+          "selective_accuracy": null
+        },
+        "ETCUSDT": {
+          "n": 149,
+          "counts": {
+            "HOLD": 148,
+            "SHORT": 1
+          },
+          "brier": 0.24760894506461037,
+          "equal_brier": 0.25024044486048863,
+          "selective_accuracy": 0.0
+        },
+        "FILUSDT": {
+          "n": 149,
+          "counts": {
+            "HOLD": 147,
+            "SHORT": 2
+          },
+          "brier": 0.2510861603521852,
+          "equal_brier": 0.25117146306021243,
+          "selective_accuracy": 0.0
+        }
+      }
+    },
+    "168": {
+      "n": 63,
+      "counts": {
+        "HOLD": 63
+      },
+      "brier": 0.25026617706418425,
+      "equal_brier": 0.27201362789690486,
+      "selective_accuracy": null,
+      "latest": {
+        "AAVEUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 31,
+          "p_up": 0.5010360841912953,
+          "confidence": 0.20721683825906112,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.3806977006036707,
+            "futures": 0.5094241870790173,
+            "forest": 0.3758401436056669,
+            "arima": 0.5010360841912953
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 1.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "ETCUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 31,
+          "p_up": 0.502488045450688,
+          "confidence": 0.49760909013760735,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.4206004094107364,
+            "futures": 0.5101336174006434,
+            "forest": 0.3439297764499125,
+            "arima": 0.502488045450688
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 1.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "FILUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 31,
+          "p_up": 0.5011893266087866,
+          "confidence": 0.23786532175731345,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.35325501476193993,
+            "futures": 0.5142989890017845,
+            "forest": 0.33866443374634464,
+            "arima": 0.5011893266087866
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 1.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        }
+      },
+      "by_asset": {
+        "AAVEUSDT": {
+          "n": 21,
+          "counts": {
+            "HOLD": 21
+          },
+          "brier": 0.24985994186720828,
+          "equal_brier": 0.24989107020860138,
+          "selective_accuracy": null
+        },
+        "ETCUSDT": {
+          "n": 21,
+          "counts": {
+            "HOLD": 21
+          },
+          "brier": 0.2503884053287922,
+          "equal_brier": 0.25429398818801613,
+          "selective_accuracy": null
+        },
+        "FILUSDT": {
+          "n": 21,
+          "counts": {
+            "HOLD": 21
+          },
+          "brier": 0.25055018399655227,
+          "equal_brier": 0.31185582529409706,
+          "selective_accuracy": null
+        }
+      }
+    },
+    "720": {
+      "n": 12,
+      "counts": {
+        "HOLD": 12
+      },
+      "brier": 0.25,
+      "equal_brier": 0.30895515194606804,
+      "selective_accuracy": null,
+      "latest": {
+        "AAVEUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 6,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.29409611507606553,
+            "futures": 0.378449871773045,
+            "forest": 0.25759945538384105,
+            "arima": 0.5005004766432244
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "insufficient_dates",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "ETCUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 6,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.28798509322192695,
+            "futures": 0.3861942327088837,
+            "forest": 0.2810564654735993,
+            "arima": 0.5012018461060745
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "insufficient_dates",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        },
+        "FILUSDT": {
+          "as_of_ms": 1797739200000,
+          "regime": "normal",
+          "dates": 6,
+          "p_up": 0.5,
+          "confidence": 0.0,
+          "disagreement": null,
+          "votes": {
+            "technical": 0.27483979026611727,
+            "futures": 0.3712132169826914,
+            "forest": 0.25798676089904676,
+            "arima": 0.5005744999844945
+          },
+          "weights": {
+            "technical": 0.0,
+            "futures": 0.0,
+            "forest": 0.0,
+            "arima": 0.0
+          },
+          "decision": "HOLD",
+          "reasons": [
+            "insufficient_dates",
+            "too_few_models",
+            "low_confidence",
+            "no_consensus"
+          ]
+        }
+      },
+      "by_asset": {
+        "AAVEUSDT": {
+          "n": 4,
+          "counts": {
+            "HOLD": 4
+          },
+          "brier": 0.25,
+          "equal_brier": 0.352212506725015,
+          "selective_accuracy": null
+        },
+        "ETCUSDT": {
+          "n": 4,
+          "counts": {
+            "HOLD": 4
+          },
+          "brier": 0.25,
+          "equal_brier": 0.25122682891884585,
+          "selective_accuracy": null
+        },
+        "FILUSDT": {
+          "n": 4,
+          "counts": {
+            "HOLD": 4
+          },
+          "brier": 0.25,
+          "equal_brier": 0.3234261201943433,
+          "selective_accuracy": null
+        }
+      }
+    }
+  }
+}

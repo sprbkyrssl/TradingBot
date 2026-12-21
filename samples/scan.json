@@ -1,0 +1,2779 @@
+{
+  "as_of_ms": 1797742173999,
+  "universe": 517,
+  "ranked": [
+    {
+      "symbol": "ETHUSDT",
+      "quote": "USDT",
+      "kind": "COIN",
+      "last": 1548.39,
+      "mark": 1548.41290991,
+      "volume_24h": 3885636.672,
+      "quote_volume_24h": 6054649959.1,
+      "last_funding_rate": 0.0001,
+      "ticker_ms": 1797742166719,
+      "mark_ms": 1797742171001,
+      "spread_bps": 0.06457633083739941,
+      "depth_usdt": 6914.3204,
+      "book_ms": 1797742173432,
+      "points": {
+        "turnover": 23.910445200462522,
+        "spread": 14.9031355037439,
+        "depth": 4.599373750688804,
+        "funding": 9.0,
+        "interest": 15.0,
+        "volatility": 10.0,
+        "activity": 1.9727171598934257,
+        "trend": 0.667672455301249,
+        "diversity": 0.6952373448935478
+      },
+      "screen_points": 52.41295445489523,
+      "score": 80.75,
+      "oi_usdt_estimate": 4494492580.556291,
+      "oi_ms": 1797742171741,
+      "btc_corr": 0.8609525310212904,
+      "volatility_4h_pct": 1.7972001692571575,
+      "trend_24h_pct": -0.667672455301249,
+      "volume_ratio": 0.7890868639573703,
+      "closed_bars": 98,
+      "last_close_ms": 1797739199999
+    },
+    {
+      "symbol": "BTCUSDT",
+      "quote": "USDT",
+      "kind": "COIN",
+      "last": 46461.5,
+      "mark": 46461.5,
+      "volume_24h": 149020.358,
+      "quote_volume_24h": 7000059193.4,
+      "last_funding_rate": 0.0001,
+      "ticker_ms": 1797742166126,
+      "mark_ms": 1797742171001,
+      "spread_bps": 0.02152321978727414,
+      "depth_usdt": 4042.1504999999997,
+      "book_ms": 1797742173086,
+      "points": {
+        "turnover": 24.22550856239863,
+        "spread": 14.967715170319089,
+        "depth": 4.016531198543662,
+        "funding": 9.0,
+        "interest": 15.0,
+        "volatility": 10.0,
+        "activity": 1.8279258692370461,
+        "trend": 0.9155752242573,
+        "diversity": 0
+      },
+      "screen_points": 52.20975493126138,
+      "score": 79.95,
+      "oi_usdt_estimate": 5246011127.7335005,
+      "oi_ms": 1797742170444,
+      "btc_corr": 1.0,
+      "volatility_4h_pct": 1.3693383816720537,
+      "trend_24h_pct": -0.9155752242573,
+      "volume_ratio": 0.7311703476948185,
+      "closed_bars": 98,
+      "last_close_ms": 1797739199999
+    },
+    {
+      "symbol": "SOLUSDT",
+      "quote": "USDT",
+      "kind": "COIN",
+      "last": 59.4,
+      "mark": 59.39325551,
+      "volume_24h": 15684929.8,
+      "quote_volume_24h": 940910899.7911,
+      "last_funding_rate": 9.456e-05,
+      "ticker_ms": 1797742167313,
+      "mark_ms": 1797742171001,
+      "spread_bps": 1.683359986532785,
+      "depth_usdt": 56671.19899999999,
+      "book_ms": 1797742173370,
+      "points": {
+        "turnover": 19.867742497788974,
+        "spread": 12.474960020200822,
+        "depth": 6.8834060029102195,
+        "funding": 9.054400000000001,
+        "interest": 14.02732411121167,
+        "volatility": 10.0,
+        "activity": 1.867233241220823,
+        "trend": 0.6518468995487268,
+        "diversity": 0.6281012208078945
+      },
+      "screen_points": 48.280508520900014,
+      "score": 75.46,
+      "oi_usdt_estimate": 550325659.854239,
+      "oi_ms": 1797742173106,
+      "btc_corr": 0.8743797558384211,
+      "volatility_4h_pct": 1.380087507109386,
+      "trend_24h_pct": -0.6518468995487267,
+      "volume_ratio": 0.7468932964883293,
+      "closed_bars": 98,
+      "last_close_ms": 1797739199999
+    },
+    {
+      "symbol": "ZECUSDT",
+      "quote": "USDT",
+      "kind": "COIN",
+      "last": 661.95,
+      "mark": 661.92,
+      "volume_24h": 847921.072,
+      "quote_volume_24h": 571870273.2,
+      "last_funding_rate": 0.0001,
+      "ticker_ms": 1797742166884,
+      "mark_ms": 1797742171001,
+      "spread_bps": 0.15109506145777882,
+      "depth_usdt": 1518.26096,
+      "book_ms": 1797742173291,
+      "points": {
+        "turnover": 18.786487608797835,
+        "spread": 14.773357407813332,
+        "depth": 2.953366062211419,
+        "funding": 9.0,
+        "interest": 13.01200436255531,
+        "volatility": 9.57323454081887,
+        "activity": 1.5947188753288433,
+        "trend": 2.5848640705363652,
+        "diversity": 1.5805601979210349
+      },
+      "screen_points": 45.513211078822586,
+      "score": 73.86,
+      "oi_usdt_estimate": 295031121.4032,
+      "oi_ms": 1797742174818,
+      "btc_corr": 0.683887960415793,
+      "volatility_4h_pct": 2.1707061836724524,
+      "trend_24h_pct": -2.5848640705363652,
+      "volume_ratio": 0.6378875501315373,
+      "closed_bars": 98,
+      "last_close_ms": 1797739199999
+    },
+    {
+      "symbol": "HYPEUSDT",
+      "quote": "USDT",
+      "kind": "COIN",
+      "last": 65.982,
+      "mark": 65.98323132,
+      "volume_24h": 4142712.81,
+      "quote_volume_24h": 274142611.95137,
+      "last_funding_rate": 5e-05,
+      "ticker_ms": 1797742166281,
+      "mark_ms": 1797742171001,
+      "spread_bps": 0.15150711704754669,
+      "depth_usdt": 1291.03824,
+      "book_ms": 1797742172807,
+      "points": {
+        "turnover": 17.189882731455207,
+        "spread": 14.772739324428679,
+        "depth": 2.7773477651839307,
+        "funding": 9.5,
+        "interest": 13.164622908097046,
+        "volatility": 10.0,
+        "activity": 2.0476929333539635,
+        "trend": 0.4693917465284631,
+        "diversity": 1.1566524715317628
+      },
+      "screen_points": 44.23996982106782,
+      "score": 71.08,
+      "oi_usdt_estimate": 324015740.7450009,
+      "oi_ms": 1797742175622,
+      "btc_corr": 0.7686695056936474,
+      "volatility_4h_pct": 1.8411831617088859,
+      "trend_24h_pct": -0.4693917465284631,
+      "volume_ratio": 0.8190771733415855,
+      "closed_bars": 98,
+      "last_close_ms": 1797739199999
+    },
+    {
+      "symbol": "XRPUSDT",
+      "quote": "USDT",
+      "kind": "COIN",
+      "last": 0.7824,
+      "mark": 0.78256466,
+      "volume_24h": 414156427.7,
+      "quote_volume_24h": 328087073.4667,
+      "last_funding_rate": 0.0001,
+      "ticker_ms": 1797742164974,
+      "mark_ms": 1797742171001,
+      "spread_bps": 1.2780369352672885,
+      "depth_usdt": 12658.737249999998,
+      "book_ms": 1797742173437,
+      "points": {
+        "turnover": 17.579945598247306,
+        "spread": 13.082944597099068,
+        "depth": 5.25597596390541,
+        "funding": 9.0,
+        "interest": 12.280952170500878,
+        "volatility": 10.0,
+        "activity": 1.8511242457425352,
+        "trend": 1.2252115700391455,
+        "diversity": 0.5158214352811663
+      },
+      "screen_points": 44.918866159251785,
+      "score": 70.79,
+      "oi_usdt_estimate": 188330465.0408577,
+      "oi_ms": 1797742170901,
+      "btc_corr": 0.8968357129437667,
+      "volatility_4h_pct": 1.1965336796039698,
+      "trend_24h_pct": -1.2252115700391455,
+      "volume_ratio": 0.7404496982970141,
+      "closed_bars": 98,
+      "last_close_ms": 1797739199999
+    }
+  ],
+  "excluded": [
+    {
+      "symbol": "ATOMUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.41124414367518
+    },
+    {
+      "symbol": "KNCUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.247397428045192
+    },
+    {
+      "symbol": "ZRXUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 15.39645881447311
+    },
+    {
+      "symbol": "RLCUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.005002501249523
+    },
+    {
+      "symbol": "RSRUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.085728693899473
+    },
+    {
+      "symbol": "CHZUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 15.117157974300214
+    },
+    {
+      "symbol": "SFPUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.239902080783706
+    },
+    {
+      "symbol": "CELRUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 13.080444735119894
+    },
+    {
+      "symbol": "MTLUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.013215859031153
+    },
+    {
+      "symbol": "GALAUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.1061141990896
+    },
+    {
+      "symbol": "ARPAUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.354263737889301
+    },
+    {
+      "symbol": "LPTUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 13.449899125756568
+    },
+    {
+      "symbol": "FLOWUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 17.6991150442486
+    },
+    {
+      "symbol": "IMXUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 13.577732518669773
+    },
+    {
+      "symbol": "APEUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 19.286403085825047
+    },
+    {
+      "symbol": "WOOUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.179429849077241
+    },
+    {
+      "symbol": "SPELLUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 19.743336623889917
+    },
+    {
+      "symbol": "FETUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.78550383028908
+    },
+    {
+      "symbol": "SSVUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.964912280701766
+    },
+    {
+      "symbol": "JOEUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 13.242109909511708
+    },
+    {
+      "symbol": "EDUUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.022843402464193
+    },
+    {
+      "symbol": "AGLDUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 20.100502512561995
+    },
+    {
+      "symbol": "BNTUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 15.81861323490613
+    },
+    {
+      "symbol": "BSVUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 14.534883720929923
+    },
+    {
+      "symbol": "GASUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.474469305794617
+    },
+    {
+      "symbol": "TWTUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.113870381586704
+    },
+    {
+      "symbol": "USTCUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 19.053667831057254
+    },
+    {
+      "symbol": "ETHWUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 15.910898965792025
+    },
+    {
+      "symbol": "1000SATSUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 16.54259718775832
+    },
+    {
+      "symbol": "1000RATSUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.325245224575456
+    },
+    {
+      "symbol": "DYMUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.602394454945927
+    },
+    {
+      "symbol": "RAREUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.970927043334715
+    },
+    {
+      "symbol": "BRETTUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.20866803661485
+    },
+    {
+      "symbol": "HMSTRUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.230179028133241
+    },
+    {
+      "symbol": "SCRUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.239902080782855
+    },
+    {
+      "symbol": "GOATUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.554089709763932
+    },
+    {
+      "symbol": "COWUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.230179028133286
+    },
+    {
+      "symbol": "ORCAUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.025062656641612
+    },
+    {
+      "symbol": "MOVEUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.896213565786155
+    },
+    {
+      "symbol": "DEXEUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.166945840312685
+    },
+    {
+      "symbol": "ALCHUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 15.186028853454202
+    },
+    {
+      "symbol": "SONICUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.735373054213197
+    },
+    {
+      "symbol": "ANIMEUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.035122930257227
+    },
+    {
+      "symbol": "PIPPINUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.5988341282473
+    },
+    {
+      "symbol": "TSTUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.57641459545171
+    },
+    {
+      "symbol": "BROCCOLIF3BUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 17.51970967338271
+    },
+    {
+      "symbol": "PLUMEUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.869436201779932
+    },
+    {
+      "symbol": "ATHUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.20866803661485
+    },
+    {
+      "symbol": "FHEUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 15.041363750312751
+    },
+    {
+      "symbol": "DEEPUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 19.47419668938577
+    },
+    {
+      "symbol": "CTKUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 22.812449079354934
+    },
+    {
+      "symbol": "ALPINEUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 14.405762304921716
+    },
+    {
+      "symbol": "MERLUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.804052724769722
+    },
+    {
+      "symbol": "MYXUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.746910263298863
+    },
+    {
+      "symbol": "TACUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.331444759207074
+    },
+    {
+      "symbol": "CVXUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.293054771315651
+    },
+    {
+      "symbol": "PLAYUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 15.68900897759864
+    },
+    {
+      "symbol": "NAORISUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.841326228537115
+    },
+    {
+      "symbol": "BASUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.425328554359975
+    },
+    {
+      "symbol": "LINEAUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.634671320535478
+    },
+    {
+      "symbol": "TOSHIUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 15.661707126075
+    },
+    {
+      "symbol": "COAIUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.481056257175988
+    },
+    {
+      "symbol": "HANAUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 13.28903654485111
+    },
+    {
+      "symbol": "NOMUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.71237279057337
+    },
+    {
+      "symbol": "RECALLUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 14.265335235378686
+    },
+    {
+      "symbol": "BLUAIUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 14.275517487509441
+    },
+    {
+      "symbol": "JCTUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.934937124111803
+    },
+    {
+      "symbol": "CLANKERUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.827321111770033
+    },
+    {
+      "symbol": "WETUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.49219237976214
+    },
+    {
+      "symbol": "SPORTFUNUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 24.03846153846264
+    },
+    {
+      "symbol": "\u6211\u8e0f\u9a6c\u6765\u4e86USDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.177089675567647
+    },
+    {
+      "symbol": "OPNUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.736149437487688
+    },
+    {
+      "symbol": "ROBOUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 12.618296529968303
+    },
+    {
+      "symbol": "\u9f99\u867eUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 11.634671320534721
+    },
+    {
+      "symbol": "ARXUSDT",
+      "reason": "wide_spread",
+      "spread_bps": 10.10101010101039
+    },
+    {
+      "symbol": "\u54c8\u57fa\u7c73USDT",
+      "reason": "wide_spread",
+      "spread_bps": 28.36879432624162
+    },
+    {
+      "symbol": "ENAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 44.2142473327463
+    },
+    {
+      "symbol": "BNBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 43.915121177885716
+    },
+    {
+      "symbol": "DOGEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 42.867842099208154
+    },
+    {
+      "symbol": "1000PEPEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 41.775054799757385
+    },
+    {
+      "symbol": "LINKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 40.43593022356885
+    },
+    {
+      "symbol": "SUIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 40.35251049110329
+    },
+    {
+      "symbol": "TAOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 40.25824763380044
+    },
+    {
+      "symbol": "TRXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 39.89482823715166
+    },
+    {
+      "symbol": "EDENUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 39.77753540223586
+    },
+    {
+      "symbol": "USELESSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 39.34322885508661
+    },
+    {
+      "symbol": "WLDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 39.16079508148903
+    },
+    {
+      "symbol": "NEARUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 38.776292647312204
+    },
+    {
+      "symbol": "UNIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 38.658535917409964
+    },
+    {
+      "symbol": "PAXGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 38.649898831397735
+    },
+    {
+      "symbol": "RIVERUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 38.29046441783857
+    },
+    {
+      "symbol": "USDCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 38.12040541414493
+    },
+    {
+      "symbol": "LTCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 37.94485837446348
+    },
+    {
+      "symbol": "STRKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 37.87687973402066
+    },
+    {
+      "symbol": "SKYAIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 37.809885521346644
+    },
+    {
+      "symbol": "AAVEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 37.71438610133748
+    },
+    {
+      "symbol": "INITUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 37.62322130496195
+    },
+    {
+      "symbol": "XAUTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 37.28105112979023
+    },
+    {
+      "symbol": "TRUMPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 36.97057521730898
+    },
+    {
+      "symbol": "XMRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 36.92236149578789
+    },
+    {
+      "symbol": "FIGHTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 36.81870887400474
+    },
+    {
+      "symbol": "BCHUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 36.816901706441655
+    },
+    {
+      "symbol": "XLMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 36.67419584257847
+    },
+    {
+      "symbol": "MORPHOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 36.379974817763305
+    },
+    {
+      "symbol": "WLFIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 36.03420367152351
+    },
+    {
+      "symbol": "FILUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 35.905729185517224
+    },
+    {
+      "symbol": "AVAXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 35.85833168717031
+    },
+    {
+      "symbol": "ARBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 35.85362080798342
+    },
+    {
+      "symbol": "EVAAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 35.76043613596329
+    },
+    {
+      "symbol": "DOTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 35.72465527127198
+    },
+    {
+      "symbol": "LISTAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 35.21169066563937
+    },
+    {
+      "symbol": "VVVUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 35.171885062398154
+    },
+    {
+      "symbol": "INJUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 35.133126523728485
+    },
+    {
+      "symbol": "1000SHIBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 35.113896599041325
+    },
+    {
+      "symbol": "PIEVERSEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 34.92466129083522
+    },
+    {
+      "symbol": "ALGOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 34.673550062759574
+    },
+    {
+      "symbol": "POWERUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 34.30333810301405
+    },
+    {
+      "symbol": "ZROUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 34.193671283478324
+    },
+    {
+      "symbol": "ICNTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 34.026647773564065
+    },
+    {
+      "symbol": "OPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.958375852211454
+    },
+    {
+      "symbol": "ADAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.85352240194689
+    },
+    {
+      "symbol": "LITUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.834380126618264
+    },
+    {
+      "symbol": "ETCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.8084285500819
+    },
+    {
+      "symbol": "PUMPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.743474455195134
+    },
+    {
+      "symbol": "ASTERUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.69235006127277
+    },
+    {
+      "symbol": "AKEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.60843517881174
+    },
+    {
+      "symbol": "ALLOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.54602265871693
+    },
+    {
+      "symbol": "ONDOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.484343558498736
+    },
+    {
+      "symbol": "VIRTUALUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.40430597162673
+    },
+    {
+      "symbol": "FARTCOINUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.33846411405863
+    },
+    {
+      "symbol": "QNTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.282647627034336
+    },
+    {
+      "symbol": "APTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.220089293984
+    },
+    {
+      "symbol": "MONUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.132102587182594
+    },
+    {
+      "symbol": "SKYUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 33.09592962156809
+    },
+    {
+      "symbol": "PENGUUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 32.92171943712055
+    },
+    {
+      "symbol": "FRAXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 32.77981526020329
+    },
+    {
+      "symbol": "HBARUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 32.747398526480616
+    },
+    {
+      "symbol": "AEROUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 32.731404188148055
+    },
+    {
+      "symbol": "FFUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 32.551108716145016
+    },
+    {
+      "symbol": "ZILUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 32.5273027244733
+    },
+    {
+      "symbol": "TIAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 31.799252678345205
+    },
+    {
+      "symbol": "PENDLEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 31.703512677937816
+    },
+    {
+      "symbol": "EIGENUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 31.587818473005967
+    },
+    {
+      "symbol": "CAPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 31.243022191122435
+    },
+    {
+      "symbol": "NIGHTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 31.137564485523484
+    },
+    {
+      "symbol": "LSKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 31.119071138005214
+    },
+    {
+      "symbol": "RAYSOLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.980471613838773
+    },
+    {
+      "symbol": "ATUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.805626194661194
+    },
+    {
+      "symbol": "DASHUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.803151488449622
+    },
+    {
+      "symbol": "BLESSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.684463930843282
+    },
+    {
+      "symbol": "PROMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.638152192543693
+    },
+    {
+      "symbol": "KITEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.57591018145651
+    },
+    {
+      "symbol": "PYTHUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.56783974102587
+    },
+    {
+      "symbol": "MAGICUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.540457350830174
+    },
+    {
+      "symbol": "POLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.48783856704425
+    },
+    {
+      "symbol": "BASEDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.430372649611755
+    },
+    {
+      "symbol": "JSTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.399549322843942
+    },
+    {
+      "symbol": "BIRBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.395572239052218
+    },
+    {
+      "symbol": "XPLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.251339206333764
+    },
+    {
+      "symbol": "ETHFIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.195831497011515
+    },
+    {
+      "symbol": "CAKEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.16024053884863
+    },
+    {
+      "symbol": "CKBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 30.149100100671106
+    },
+    {
+      "symbol": "SEIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.942673664637482
+    },
+    {
+      "symbol": "MARSCOINUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.838433109988145
+    },
+    {
+      "symbol": "GRAMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.83038112920678
+    },
+    {
+      "symbol": "NMRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.780826804459334
+    },
+    {
+      "symbol": "BATUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.758157511339302
+    },
+    {
+      "symbol": "MAGMAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.59306230725725
+    },
+    {
+      "symbol": "CCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.57871749658988
+    },
+    {
+      "symbol": "RESOLVUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.403894282922927
+    },
+    {
+      "symbol": "PREDICTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.40290179785509
+    },
+    {
+      "symbol": "ICPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.38314150046579
+    },
+    {
+      "symbol": "GPSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.339750126278908
+    },
+    {
+      "symbol": "CLOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.258294944415702
+    },
+    {
+      "symbol": "PONSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.248012382661805
+    },
+    {
+      "symbol": "CHILLGUYUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.06483831942174
+    },
+    {
+      "symbol": "1000BONKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 29.01338603891749
+    },
+    {
+      "symbol": "GRIFFAINUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.92771488801056
+    },
+    {
+      "symbol": "SHELLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.788240764653754
+    },
+    {
+      "symbol": "KAVAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.746758908136897
+    },
+    {
+      "symbol": "TRBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.739888856169067
+    },
+    {
+      "symbol": "MEMEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.689295094686546
+    },
+    {
+      "symbol": "XANUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.379696935650585
+    },
+    {
+      "symbol": "IOTXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.269232113182007
+    },
+    {
+      "symbol": "BOMEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.267702992373387
+    },
+    {
+      "symbol": "SYRUPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.254905955570056
+    },
+    {
+      "symbol": "BTWUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.1580086195473
+    },
+    {
+      "symbol": "JUPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.065069245554085
+    },
+    {
+      "symbol": "BTCDOMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 28.0228251236276
+    },
+    {
+      "symbol": "0GUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.886806800932924
+    },
+    {
+      "symbol": "ACEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.826582670847895
+    },
+    {
+      "symbol": "SUPERUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.70051481332797
+    },
+    {
+      "symbol": "SENTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.615494409973476
+    },
+    {
+      "symbol": "ARUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.543115260243596
+    },
+    {
+      "symbol": "ZETAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.469260186347654
+    },
+    {
+      "symbol": "ARKMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.438519044108983
+    },
+    {
+      "symbol": "ACTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.414447217819756
+    },
+    {
+      "symbol": "PARTIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.401902592716997
+    },
+    {
+      "symbol": "OUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.281385927518944
+    },
+    {
+      "symbol": "AGTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.21566491178859
+    },
+    {
+      "symbol": "JASMYUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.190662300392066
+    },
+    {
+      "symbol": "SYNUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.18656380087564
+    },
+    {
+      "symbol": "BARDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.11415923492246
+    },
+    {
+      "symbol": "GTCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.082280979771447
+    },
+    {
+      "symbol": "WUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 27.006911766907564
+    },
+    {
+      "symbol": "SANDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.986186794900068
+    },
+    {
+      "symbol": "ONEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.873761776830808
+    },
+    {
+      "symbol": "NEIROUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.869462871559016
+    },
+    {
+      "symbol": "EULUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.853632602475756
+    },
+    {
+      "symbol": "DYDXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.767932420457
+    },
+    {
+      "symbol": "AWEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.745535369613854
+    },
+    {
+      "symbol": "\u5e01\u5b89\u4eba\u751fUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.715889276173893
+    },
+    {
+      "symbol": "BREVUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.706211635963513
+    },
+    {
+      "symbol": "IOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.68008281383611
+    },
+    {
+      "symbol": "STARUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.613565721000043
+    },
+    {
+      "symbol": "DRIFTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.590438752874835
+    },
+    {
+      "symbol": "MMTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.563677540960484
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.455681128611047
+    },
+    {
+      "symbol": "MUBARAKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.362248127705126
+    },
+    {
+      "symbol": "AIOTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.355832096442565
+    },
+    {
+      "symbol": "MANTAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.34158964930959
+    },
+    {
+      "symbol": "MINAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.33381079943782
+    },
+    {
+      "symbol": "ENSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.26899646239484
+    },
+    {
+      "symbol": "PEOPLEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.25335255736439
+    },
+    {
+      "symbol": "REDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.246520113131552
+    },
+    {
+      "symbol": "NILUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.23680056995473
+    },
+    {
+      "symbol": "UAIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.203987645526432
+    },
+    {
+      "symbol": "UBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.158195950088835
+    },
+    {
+      "symbol": "STXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.11402928814443
+    },
+    {
+      "symbol": "MANAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 26.010972045729602
+    },
+    {
+      "symbol": "IDOLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.978887286999996
+    },
+    {
+      "symbol": "ORDIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.92145336539771
+    },
+    {
+      "symbol": "TAKEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.850870840801896
+    },
+    {
+      "symbol": "GMXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.8207882979399
+    },
+    {
+      "symbol": "1000FLOKIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.786614006801063
+    },
+    {
+      "symbol": "AINUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.754262643470597
+    },
+    {
+      "symbol": "ESPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.745516497960526
+    },
+    {
+      "symbol": "GMTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.649221272435486
+    },
+    {
+      "symbol": "SUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.633898764323007
+    },
+    {
+      "symbol": "QTUMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.452957139091993
+    },
+    {
+      "symbol": "RAVEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.438062065628408
+    },
+    {
+      "symbol": "VANAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.432249111691505
+    },
+    {
+      "symbol": "XTZUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.42169224553185
+    },
+    {
+      "symbol": "1000XECUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.390687830538685
+    },
+    {
+      "symbol": "ALICEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.321620894944836
+    },
+    {
+      "symbol": "USUALUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.284609106133587
+    },
+    {
+      "symbol": "VETUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.224664332755992
+    },
+    {
+      "symbol": "SKRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.22229684579213
+    },
+    {
+      "symbol": "WALUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.08022700072913
+    },
+    {
+      "symbol": "SOPHUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 25.037002538878866
+    },
+    {
+      "symbol": "SAPIENUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.886887004609246
+    },
+    {
+      "symbol": "APRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.865288061886037
+    },
+    {
+      "symbol": "ASRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.805332119731844
+    },
+    {
+      "symbol": "PHAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.7873602698651
+    },
+    {
+      "symbol": "LAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.782114717165438
+    },
+    {
+      "symbol": "CHIPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.780791172389062
+    },
+    {
+      "symbol": "JTOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.779355561326966
+    },
+    {
+      "symbol": "WIFUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.778626096826162
+    },
+    {
+      "symbol": "SWARMSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.775791921890647
+    },
+    {
+      "symbol": "VTHOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.750997458785044
+    },
+    {
+      "symbol": "RVNUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.740551268344625
+    },
+    {
+      "symbol": "DATAIPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.7143542300742
+    },
+    {
+      "symbol": "TRUTHUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.661429385479455
+    },
+    {
+      "symbol": "KGENUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.647438656335034
+    },
+    {
+      "symbol": "ERAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.645740550668123
+    },
+    {
+      "symbol": "EDGEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.63293147928691
+    },
+    {
+      "symbol": "BERAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.62996992841064
+    },
+    {
+      "symbol": "LDOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.62045069157292
+    },
+    {
+      "symbol": "IRYSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.591913927583548
+    },
+    {
+      "symbol": "BIGTIMEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.549674696848648
+    },
+    {
+      "symbol": "BABYUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.4889443314655
+    },
+    {
+      "symbol": "MOODENGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.402606692689318
+    },
+    {
+      "symbol": "HOMEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.361508698437788
+    },
+    {
+      "symbol": "UMAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.354454245603872
+    },
+    {
+      "symbol": "LABUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.346177626503806
+    },
+    {
+      "symbol": "TAGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.3341334062024
+    },
+    {
+      "symbol": "ZKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.26290545607922
+    },
+    {
+      "symbol": "HYPERUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.256433544881798
+    },
+    {
+      "symbol": "SOONUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.165967241459178
+    },
+    {
+      "symbol": "PORTALUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.159319059125302
+    },
+    {
+      "symbol": "BEAMXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.159048566810718
+    },
+    {
+      "symbol": "SUNUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.13645442742259
+    },
+    {
+      "symbol": "KASUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 24.035916794385976
+    },
+    {
+      "symbol": "TUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.999847224688292
+    },
+    {
+      "symbol": "METUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.95430745656151
+    },
+    {
+      "symbol": "B2USDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.93057179047744
+    },
+    {
+      "symbol": "RENDERUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.872675690447757
+    },
+    {
+      "symbol": "ARIAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.867277456380396
+    },
+    {
+      "symbol": "\u725b\u6765USDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.8537445664777
+    },
+    {
+      "symbol": "MEGAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.827408854682872
+    },
+    {
+      "symbol": "HOTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.774467933828248
+    },
+    {
+      "symbol": "HEMIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.733478004351774
+    },
+    {
+      "symbol": "OPENUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.683153445905376
+    },
+    {
+      "symbol": "1000LUNCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.60831805057123
+    },
+    {
+      "symbol": "PHAROSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.56737682763395
+    },
+    {
+      "symbol": "CFGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.54721076996692
+    },
+    {
+      "symbol": "REUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.47897362912976
+    },
+    {
+      "symbol": "ONGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.439073670030933
+    },
+    {
+      "symbol": "CFXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.418389972484697
+    },
+    {
+      "symbol": "MIRAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.408596706553283
+    },
+    {
+      "symbol": "IOSTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.40019862204125
+    },
+    {
+      "symbol": "LIGHTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.343208796644504
+    },
+    {
+      "symbol": "TAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.304976777696602
+    },
+    {
+      "symbol": "ZAMAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.281280168928262
+    },
+    {
+      "symbol": "QUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.26250828042965
+    },
+    {
+      "symbol": "TURBOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.22687773806407
+    },
+    {
+      "symbol": "LUMIAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.201744808340578
+    },
+    {
+      "symbol": "MUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.16574784991637
+    },
+    {
+      "symbol": "BRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 23.0751592045402
+    },
+    {
+      "symbol": "ZENUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.996647180181355
+    },
+    {
+      "symbol": "1000000MOGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.978246802154267
+    },
+    {
+      "symbol": "GIGGLEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.90369169824136
+    },
+    {
+      "symbol": "ACHUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.82509607503896
+    },
+    {
+      "symbol": "CYBERUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.711212622048894
+    },
+    {
+      "symbol": "REZUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.69782650642047
+    },
+    {
+      "symbol": "ZKPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.65232198471031
+    },
+    {
+      "symbol": "AXSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.536625414301724
+    },
+    {
+      "symbol": "C98USDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.500064736836435
+    },
+    {
+      "symbol": "CRVUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.494267809686534
+    },
+    {
+      "symbol": "1INCHUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.421564522798853
+    },
+    {
+      "symbol": "SPKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.394846196067103
+    },
+    {
+      "symbol": "BANKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.343148753595113
+    },
+    {
+      "symbol": "XPINUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.284743034146956
+    },
+    {
+      "symbol": "LUNA2USDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.242945175686444
+    },
+    {
+      "symbol": "MASKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.238227265952645
+    },
+    {
+      "symbol": "DODOXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.206007690422304
+    },
+    {
+      "symbol": "AVAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.184727130800173
+    },
+    {
+      "symbol": "IOTAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.17041589313766
+    },
+    {
+      "symbol": "FLOCKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.147516460445598
+    },
+    {
+      "symbol": "XVGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.147099043653224
+    },
+    {
+      "symbol": "BBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.12656747354225
+    },
+    {
+      "symbol": "USUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.07957532077947
+    },
+    {
+      "symbol": "COOKIEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.060273014581984
+    },
+    {
+      "symbol": "BIOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 22.028074435911194
+    },
+    {
+      "symbol": "BILLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.97132890372356
+    },
+    {
+      "symbol": "BSBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.918076184058165
+    },
+    {
+      "symbol": "GRASSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.89435223995461
+    },
+    {
+      "symbol": "COLLECTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.85828968421552
+    },
+    {
+      "symbol": "TOWNSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.841780080015326
+    },
+    {
+      "symbol": "PUNDIXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.82090915549834
+    },
+    {
+      "symbol": "NOTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.789974562266657
+    },
+    {
+      "symbol": "AIAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.78552831365404
+    },
+    {
+      "symbol": "SOMIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.76712586269519
+    },
+    {
+      "symbol": "POLYXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.756830384694034
+    },
+    {
+      "symbol": "AVNTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.562491928874117
+    },
+    {
+      "symbol": "POWRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.54272756060076
+    },
+    {
+      "symbol": "MELANIAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.54148781360115
+    },
+    {
+      "symbol": "AKTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.472634772259788
+    },
+    {
+      "symbol": "TNSRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.436079798221805
+    },
+    {
+      "symbol": "KSMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.425549404597646
+    },
+    {
+      "symbol": "YBUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.354629356958576
+    },
+    {
+      "symbol": "AUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.34847533292723
+    },
+    {
+      "symbol": "SKLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.34289900331806
+    },
+    {
+      "symbol": "ALLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.235121901898047
+    },
+    {
+      "symbol": "SXTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.166457745971485
+    },
+    {
+      "symbol": "SAHARAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.148652113199688
+    },
+    {
+      "symbol": "CUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.13309828646317
+    },
+    {
+      "symbol": "ALTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 21.11673933329405
+    },
+    {
+      "symbol": "KMNOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.93582426727908
+    },
+    {
+      "symbol": "ZORAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.88923498623069
+    },
+    {
+      "symbol": "MANTRAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.823419840430823
+    },
+    {
+      "symbol": "GENIUSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.763499152009178
+    },
+    {
+      "symbol": "HUMAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.74401272707153
+    },
+    {
+      "symbol": "ENJUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.722886947948993
+    },
+    {
+      "symbol": "API3USDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.72047576395368
+    },
+    {
+      "symbol": "OGNUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.675388369423324
+    },
+    {
+      "symbol": "AUCTIONUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.591965323335714
+    },
+    {
+      "symbol": "OPGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.56508491182847
+    },
+    {
+      "symbol": "SPACEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.490772784586433
+    },
+    {
+      "symbol": "METISUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.47249283545408
+    },
+    {
+      "symbol": "YGGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.467901044647164
+    },
+    {
+      "symbol": "PRLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.462840560469772
+    },
+    {
+      "symbol": "ACUUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.389359263833004
+    },
+    {
+      "symbol": "CTRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.346126033420806
+    },
+    {
+      "symbol": "FLUIDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.299652173827955
+    },
+    {
+      "symbol": "GLMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.187655969147567
+    },
+    {
+      "symbol": "KERNELUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.186522909591027
+    },
+    {
+      "symbol": "FLUXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.16683181919041
+    },
+    {
+      "symbol": "BANANAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.15059603731167
+    },
+    {
+      "symbol": "ZKCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.138066551136266
+    },
+    {
+      "symbol": "NEOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.121293970299053
+    },
+    {
+      "symbol": "TLMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.111191970767095
+    },
+    {
+      "symbol": "ONUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.066749577148414
+    },
+    {
+      "symbol": "ANKRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 20.025198096504877
+    },
+    {
+      "symbol": "ILVUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.96327802634548
+    },
+    {
+      "symbol": "KAIAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.95305210902928
+    },
+    {
+      "symbol": "CTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.87081955097108
+    },
+    {
+      "symbol": "KAITOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.819922247925366
+    },
+    {
+      "symbol": "JELLYJELLYUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.71165955789023
+    },
+    {
+      "symbol": "MAVIAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.666494072543998
+    },
+    {
+      "symbol": "BLURUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.64257773525714
+    },
+    {
+      "symbol": "COMPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.615899821559978
+    },
+    {
+      "symbol": "ONTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.58174864223542
+    },
+    {
+      "symbol": "TURTLEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.572410329379146
+    },
+    {
+      "symbol": "ESPORTSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.527346442189277
+    },
+    {
+      "symbol": "FUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.420854753446694
+    },
+    {
+      "symbol": "GRTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.342910726846373
+    },
+    {
+      "symbol": "LAYERUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.33150062538344
+    },
+    {
+      "symbol": "CROSSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.314801080509685
+    },
+    {
+      "symbol": "SOLVUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.274620007046625
+    },
+    {
+      "symbol": "FORMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.207286583819563
+    },
+    {
+      "symbol": "YFIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.19794200933281
+    },
+    {
+      "symbol": "SAGAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.174113374820816
+    },
+    {
+      "symbol": "IDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.089401796413718
+    },
+    {
+      "symbol": "SIGNUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 19.062877207540886
+    },
+    {
+      "symbol": "SPXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.972209762856526
+    },
+    {
+      "symbol": "DUSKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.967789049176545
+    },
+    {
+      "symbol": "MAVUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.95805159072093
+    },
+    {
+      "symbol": "STOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.908411451766234
+    },
+    {
+      "symbol": "OGUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.882193381642512
+    },
+    {
+      "symbol": "FOLKSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.88157248606658
+    },
+    {
+      "symbol": "HIVEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.813129825472082
+    },
+    {
+      "symbol": "ASTRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.72086311470134
+    },
+    {
+      "symbol": "CELOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.716753615362308
+    },
+    {
+      "symbol": "TRUSTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.665238956530583
+    },
+    {
+      "symbol": "STEEMUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.660576752252297
+    },
+    {
+      "symbol": "CYSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.625134600546076
+    },
+    {
+      "symbol": "FOGOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.61959703945883
+    },
+    {
+      "symbol": "BANUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.616961153713152
+    },
+    {
+      "symbol": "MEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.582519845628
+    },
+    {
+      "symbol": "TAIKOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.521342910606794
+    },
+    {
+      "symbol": "STBLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.405681139216313
+    },
+    {
+      "symbol": "INUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.390058808715146
+    },
+    {
+      "symbol": "XAIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.3860707544414
+    },
+    {
+      "symbol": "ELSAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.366986050494685
+    },
+    {
+      "symbol": "BMTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.35955430846053
+    },
+    {
+      "symbol": "VELVETUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.296752947883476
+    },
+    {
+      "symbol": "CTSIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.212532548152534
+    },
+    {
+      "symbol": "STABLEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.171268676626326
+    },
+    {
+      "symbol": "RUNEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.109540509055158
+    },
+    {
+      "symbol": "EGLDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.101880302537467
+    },
+    {
+      "symbol": "HAEDALUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 18.056494800824336
+    },
+    {
+      "symbol": "AXLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.870134249892242
+    },
+    {
+      "symbol": "SLPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.751569706869923
+    },
+    {
+      "symbol": "AEVOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.63111912685017
+    },
+    {
+      "symbol": "RONINUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.582384620630148
+    },
+    {
+      "symbol": "COTIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.427081428131597
+    },
+    {
+      "symbol": "2ZUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.426457467424644
+    },
+    {
+      "symbol": "ARKUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.384598071161093
+    },
+    {
+      "symbol": "ZESTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.340819197318144
+    },
+    {
+      "symbol": "BULLAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.23830132678012
+    },
+    {
+      "symbol": "TRIAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.22246936742765
+    },
+    {
+      "symbol": "GUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.089678748764918
+    },
+    {
+      "symbol": "ARCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 17.032720864204155
+    },
+    {
+      "symbol": "AIXBTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.7129889590522
+    },
+    {
+      "symbol": "BANANAS31USDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.673840295387258
+    },
+    {
+      "symbol": "WCTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.665964570423267
+    },
+    {
+      "symbol": "HUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.646739886298707
+    },
+    {
+      "symbol": "THETAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.584270297861394
+    },
+    {
+      "symbol": "PROVEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.572223502261537
+    },
+    {
+      "symbol": "NEWTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.56080637830099
+    },
+    {
+      "symbol": "WAXPUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.47904774127626
+    },
+    {
+      "symbol": "MEWUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.431527801329366
+    },
+    {
+      "symbol": "AVAAIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.427734081849678
+    },
+    {
+      "symbol": "INXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.414038082452826
+    },
+    {
+      "symbol": "GRVTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.3951149604262
+    },
+    {
+      "symbol": "1000CHEEMSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.391392931867685
+    },
+    {
+      "symbol": "CVCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.344953904498347
+    },
+    {
+      "symbol": "CETUSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.331523605789737
+    },
+    {
+      "symbol": "4USDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.315319592950193
+    },
+    {
+      "symbol": "TUTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.301091657663676
+    },
+    {
+      "symbol": "DOLOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.275147738983936
+    },
+    {
+      "symbol": "SUSHIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.21012654375826
+    },
+    {
+      "symbol": "ROSEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.18717780888168
+    },
+    {
+      "symbol": "SQDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.165184957941598
+    },
+    {
+      "symbol": "DOSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.13099190945119
+    },
+    {
+      "symbol": "SANTOSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 16.069328385637153
+    },
+    {
+      "symbol": "CATIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.945321836769239
+    },
+    {
+      "symbol": "PIXELUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.866150818774342
+    },
+    {
+      "symbol": "RIFUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.842520183405245
+    },
+    {
+      "symbol": "SAFEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.67977207473243
+    },
+    {
+      "symbol": "BEATUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.677171398062221
+    },
+    {
+      "symbol": "DOODUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.673244329883781
+    },
+    {
+      "symbol": "1MBABYDOGEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.673242858400599
+    },
+    {
+      "symbol": "DOGSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.530270685278493
+    },
+    {
+      "symbol": "GWEIUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.506727492184252
+    },
+    {
+      "symbol": "ZEREBROUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.469694957802778
+    },
+    {
+      "symbol": "CGPTUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.366206963940806
+    },
+    {
+      "symbol": "SNXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 15.074693072825248
+    },
+    {
+      "symbol": "BTRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.859164148640627
+    },
+    {
+      "symbol": "ENSOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.824478399125896
+    },
+    {
+      "symbol": "BUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.824144253540771
+    },
+    {
+      "symbol": "SLXUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.819969700807105
+    },
+    {
+      "symbol": "TREEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.81938592452576
+    },
+    {
+      "symbol": "BELUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.738521937812664
+    },
+    {
+      "symbol": "AIGENSYNUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.553309339830866
+    },
+    {
+      "symbol": "BROCCOLI714USDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.472042601275412
+    },
+    {
+      "symbol": "BICOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.45908395017287
+    },
+    {
+      "symbol": "HOLOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.387286212979896
+    },
+    {
+      "symbol": "TRADOORUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 14.085581904815285
+    },
+    {
+      "symbol": "XVSUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.964791451057513
+    },
+    {
+      "symbol": "1000CATUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.946209761480095
+    },
+    {
+      "symbol": "KATUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.941345901405725
+    },
+    {
+      "symbol": "MOCAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.897405291177936
+    },
+    {
+      "symbol": "NXPCUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.683985691190818
+    },
+    {
+      "symbol": "RPLUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.578402642612238
+    },
+    {
+      "symbol": "FIDAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.483808164020619
+    },
+    {
+      "symbol": "CHRUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.4712407109165
+    },
+    {
+      "symbol": "POPCATUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.460290482220053
+    },
+    {
+      "symbol": "BANDUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.388783256481252
+    },
+    {
+      "symbol": "GUNUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.218346523316624
+    },
+    {
+      "symbol": "LQTYUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 13.06929682867117
+    },
+    {
+      "symbol": "XNYUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 12.963369160462927
+    },
+    {
+      "symbol": "DIAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 12.790133413088489
+    },
+    {
+      "symbol": "ORDERUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 12.668562774789924
+    },
+    {
+      "symbol": "SIRENUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 12.643323335598195
+    },
+    {
+      "symbol": "THEUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 12.257365815298057
+    },
+    {
+      "symbol": "CARVUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 12.25195854785616
+    },
+    {
+      "symbol": "KOMAUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 12.087553498093548
+    },
+    {
+      "symbol": "AIOUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 11.44719590964855
+    },
+    {
+      "symbol": "AZTECUSDT",
+      "reason": "below_cutoff",
+      "screen_points": 10.745437857694933
+    }
+  ]
+}
