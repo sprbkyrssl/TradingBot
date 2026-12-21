@@ -1,4 +1,4 @@
-"""Binance USD-M demo only. No matching-engine order endpoint."""
+"""Binance USD-M demo only. Execution requires separate local activation."""
 import hashlib
 import hmac
 import http.client
@@ -75,6 +75,10 @@ def signed(route,pair,params=None):
     if route not in (ACCOUNT,MODE,CHECK):
         fail('Недоступный метод')
     method='POST' if route==CHECK else 'GET'
+    return _send(method, route, pair, params)
+
+
+def _send(method, route, pair, params=None, *, expect_list=False):
     query=urlencode(dict(params or {},recvWindow=5000,timestamp=clock()))
     signature=hmac.new(pair[1].encode(),query.encode(),hashlib.sha256).hexdigest()
     wire=query+'&signature='+signature
@@ -92,7 +96,7 @@ def signed(route,pair,params=None):
             if response.status!=200:
                 fail('Testnet отклонил запрос. Проверьте права демосчёта и параметры.',502)
             data=json.loads(response.read(4000000))
-            if not isinstance(data,dict) or 'code' in data:
+            if not isinstance(data, list if expect_list else dict) or (not expect_list and 'code' in data and not (method=='DELETE' and str(data['code'])=='200')):
                 fail('Неожиданный ответ Testnet',502)
             return data
     except (OSError,http.client.HTTPException,ValueError):
@@ -124,15 +128,21 @@ def require_on():
 
 @router.post('/mode/{mode}')
 def control(mode:Literal['enable','stop']):
-    with closing(connect()) as db,db:
-        schema(db)
-        db.execute('INSERT OR REPLACE INTO demo_lock VALUES(1,?)',(int(mode=='enable'),))
+    from .execution import engine
+    with engine.lock:
+        if mode == 'stop':
+            engine.disable()
+        with closing(connect()) as db,db:
+            schema(db)
+            db.execute('INSERT OR REPLACE INTO demo_lock VALUES(1,?)',(int(mode=='enable'),))
     return status()
 
 
 @router.get('/status')
 def status():
-    return dict(host=HOST,enabled=enabled(),real_trading=False,execution=False,cap=str(CAP))
+    from .execution import engine
+    return dict(host=HOST, enabled=enabled(), real_trading=False, execution=engine.running,
+                automation=engine.status(), cap=str(CAP))
 
 
 @router.get('/ping')

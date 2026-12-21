@@ -5,7 +5,7 @@
 @media(max-width:1030px){aside{display:none;width:222px;box-shadow:20px 0 50px #0009}aside.open{display:flex}.menu{display:block}main{margin:0}.split{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.spark{width:38%}header{padding:14px 0;min-height:60px;margin-bottom:14px}}
 @media(max-width:640px){main{padding:0 10px 18px}h1{font-size:20px}.two{grid-template-columns:1fr}.grid{gap:8px}.tile{padding:11px}.tile strong{font-size:18px}.spark{width:28%;height:21px;bottom:11px}.pair{font-size:13px;gap:5px}.coin{height:24px;width:24px;font-size:14px}canvas{height:252px}section{padding:13px}.tabs button{padding:6px 8px}header small{font-size:11px}.tile .mut{font-size:11px}td{font-size:13px}.grid .tile small{font-size:11px}.controls input{max-width:100%}form{grid-template-columns:1fr}#ohlc{font-size:11px}}
 .tabs button.on{background:#193935;color:var(--a)}.wrap td:last-child{white-space:normal;min-width:160px}.wrap td{text-align:left}.wrap th{text-align:left}.wrap table{table-layout:auto}.wrap td:last-child{max-width:320px}</style>
-<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.16.0</div></aside>
+<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.17.0</div></aside>
 <main><header><div class="row"><button class="menu" aria-label="Меню" onclick="$('side').classList.toggle('open')">☰</button><h1 id="title"></h1></div><div class="row"><span class="pill" id="mode"></span><small id="stamp"></small><button id="refresh" onclick="refreshData()">Обновить</button></div></header><div id="alert"></div><div id="view"></div><footer>Binance Quant AI · Исследовательский режим. Реальные ордера не отправляются.</footer></main>
 <script>
 const D=BUNDLE_JSON;
@@ -128,10 +128,10 @@ function scanlist(){
  return panel('Лидеры · '+D.scan.universe+' проверенных пар',ranking()+'<p>Нажмите на строку для технического анализа. Балл оценивает пригодность пары для анализа.</p>')+panel('Вне отбора','<div class="hist">'+table(['Пара','Причина','Первичный балл'],D.scan.excluded.filter(x=>x.symbol.includes(query)).map(r=>tr([esc(r.symbol),r.reason==='wide_spread'?'Широкий спред':'Ниже порога',fmt(r.screen_points)])))+'</div>')
 }
 function monitor(){
- return panel('Состояние терминала',line('Источник',online?'Локальный сервис':'Автономный файл')+line('API',system?(system.status==='ok'?'Доступен':'Проверьте процессы'):online?'Нет проверки':'Не подключён')+line('Фоновые задачи',system?system.workers+' / 2':'—')+line('Копия базы',system?.backup_ms?date(system.backup_ms):'Нет данных')+line('Реальная торговля','Отключена')+line('Последняя котировка API',live?date(live.as_of_ms):'Нет')+line('Ошибка обновления',esc(error||'Нет')))+(online?panel('Рабочие данные','<p>Доступны при запуске соответствующих модулей.</p>'+['scanner','ensemble/current','learning/current','docs'].map(x=>'<a class="link" target="_blank" href="/'+x+'">/'+x+' ↗</a>').join(' ')):'')
+ return panel('Состояние терминала',line('Источник',online?'Локальный сервис':'Автономный файл')+line('API',system?(system.status==='ok'?'Доступен':'Проверьте процессы'):online?'Нет проверки':'Не подключён')+line('Фоновые задачи',system?system.workers+' / 3':'—')+line('Копия базы',system?.backup_ms?date(system.backup_ms):'Нет данных')+line('Реальная торговля','Отключена')+line('Последняя котировка API',live?date(live.as_of_ms):'Нет')+line('Ошибка обновления',esc(error||'Нет')))+(online?panel('Рабочие данные','<p>Доступны при запуске соответствующих модулей.</p>'+['scanner','ensemble/current','learning/current','docs'].map(x=>'<a class="link" target="_blank" href="/'+x+'">/'+x+' ↗</a>').join(' ')):'')
 }
 function save(){try{localStorage.quant12=JSON.stringify(prefs)}catch{}render()}
-function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.16.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. API-ключи не нужны. Отправка ордеров отсутствует.</p>')}
+function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.17.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. Анализ доступен без ключей. Ордера доступны только в Demo после отдельного запуска.</p>')}
 let paperState=null,paperError='',paperBusy=false;
 async function paperUpdate(cmd){
  if(!online||paperBusy)return;
@@ -166,6 +166,8 @@ setInterval(()=>{if(page===12)paperUpdate()},10000);
 let demoState=null,demoMessage='',demoAccount=null,demoBusy=false,demoDraft={symbol:'ETHUSDT',side:'BUY',price:'',quantity:'',capital:'50'},demoSeq=0;
 async function demoCall(route){
  if(!online||(demoBusy&&route!=='mode/stop'))return;
+ const execution=route.startsWith('execution/');
+ if(execution&&!confirm(route==='execution/start'?'Запустить исполнение новых сигналов Paper Trading на отдельном счёте Binance Demo?':'Закрыть позиции бота на Binance Demo по рынку и остановить автоторговлю?'))return;
  let draft=route==='preview'||route==='check';
  if(draft){
  const form=$('demodraft');if(!form.reportValidity())return;
@@ -177,7 +179,7 @@ async function demoCall(route){
  demoBusy=true;demoMessage='Запрос к сервису…';render();
  try{
  async function requestDemo(route){
- const r=await fetch('/testnet/'+route,{method:draft||route.startsWith('mode/')?'POST':'GET',headers:{'X-BQA-Demo':'testnet','Content-Type':'application/json'},body:draft?JSON.stringify(demoDraft):undefined,cache:'no-store',signal:AbortSignal.timeout(80000)});
+ const r=await fetch('/testnet/'+route,{method:execution||draft||route.startsWith('mode/')?'POST':'GET',headers:{...(execution?{'X-BQA-Execution':'demo-only'}:{}),'X-BQA-Demo':'testnet','Content-Type':'application/json'},body:draft?JSON.stringify(demoDraft):undefined,cache:'no-store',signal:AbortSignal.timeout(80000)});
  const x=await r.json();if(seq!==demoSeq)return;
  if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:'Проверьте введённые значения');
  return x;
@@ -225,11 +227,19 @@ function demoSnapshot(account){
 }
 function testnetPage(){
  if(!online)return panel('Binance Futures Testnet','<p>Доступен при запуске локального сервиса. Этот архивный файл не запрашивает ключи и не отправляет заявки.</p>');
- const on=demoState?.enabled;
+ const on=demoState?.enabled, a=demoState?.automation;
+ const rows=(a?.trades||[]).map(t=>tr([date(t.updated),esc(t.symbol),t.side==='BUY'?'LONG':'SHORT',esc(t.qty),esc(t.state),esc(t.note)]));
  function btn(route,text,cls=''){return '<button type="button" class="'+cls+'" onclick="demoCall(\''+route+'\')">'+text+'</button>'}
  function field(k,l){return '<label>'+l+'<input required name="'+k+'" value="'+esc(demoDraft[k])+'" oninput="demoDraft[this.name]=this.value" '+(k==='symbol'?'maxlength="28"':'type="number" min="0.0000000001" step="any"'+(k==='capital'?' max="50"':''))+'></label>'}
- return panel('Binance USDⓈ-M · Demo','<p>Проверка параметров без открытия позиции. Реальный счёт отключён. Демо-ключи вводятся только в системное хранилище.</p><div class="row">'+btn('ping','Проверить публичный сервер')+(on?btn('account','Обновить баланс и позиции')+btn('mode/stop','Остановить Testnet','down'):btn('mode/enable','Включить Testnet и проверить доступ','primary'))+'</div>'+line('Приватные запросы',on?'Разрешены':'Отключены')+line('Сервер','demo-fapi.binance.com'))+
+ return panel('Binance USDⓈ-M · Demo','<p>Реальный счёт отключён. Демо-ключи вводятся только в системное хранилище.</p><div class="row">'+btn('ping','Проверить публичный сервер')+(on?btn('account','Обновить баланс и позиции')+btn('mode/stop','Остановить Testnet','down'):btn('mode/enable','Включить Testnet и проверить доступ','primary'))+'</div>'+line('Приватные запросы',on?'Разрешены':'Отключены')+line('Сервер','demo-fapi.binance.com'))+
  '<div role="status" class="notice">'+esc(demoMessage||'Публичные проверки доступны без ключей. Лимит на одну проверку — 50 USDT.')+'</div>'+
+ (a?panel('Автоторговля · только Demo',
+ line('Режим',a.closing?'Закрытие позиций':a.running?'Включена':'Отключена')+
+ line('Последняя проверка',a.checked?date(a.checked):'—')+line('Состояние',esc(a.message))+
+ '<p>Отдельный демосчёт · односторонний режим · плечо 1–2×. До двух позиций по 25 USDT расчётного номинала. Только новые входы Paper Trading. После перезапуска проверьте позиции и защиту вручную.</p><div class="row controls">'+
+ btn('status','Обновить статус')+(on&&!a.running?btn('execution/start','Запустить автоторговлю Demo','primary'):'')+
+ (on?btn('execution/close','Закрыть позиции бота и остановить','down'):'')+'</div>'+
+ (rows.length?table(['Обновлено','Контракт','Сторона','Количество','Статус','Детали'],rows):'<p>Заявок бота пока нет.</p>')):'')+
  (on&&demoAccount?demoSnapshot(demoAccount):'')+
  panel('Проверка LIMIT · GTC','<form id="demodraft" onsubmit="event.preventDefault();demoCall(\'preview\')">'+field('symbol','Контракт')+'<label>Сторона<select name="side" onchange="demoDraft.side=this.value"><option>BUY</option><option '+(demoDraft.side==='SELL'?'selected':'')+'>SELL</option></select></label>'+field('price','Цена, USDT')+field('quantity','Количество актива')+field('capital','Максимальный номинал, USDT')+'</form><div class="row controls" style="margin-top:18px">'+btn('preview','Проверить фильтры')+(on?btn('check','Проверить на Testnet','primary'):'')+'</div><p>Одна подписанная проверка на пару за 4 часа. Остановка блокирует новые приватные запросы. Открытые вручную позиции не затрагиваются.</p>');
 }
@@ -245,7 +255,7 @@ function render(){
  $('refresh').hidden=!online||(!market&&page!==10);$('refresh').disabled=busy;$('refresh').textContent=busy?'Загрузка…':'Обновить';
  $('alert').innerHTML=error&&(market||page===10)?'<div class="notice">'+esc(error)+'</div>':'';
  view.innerHTML=[dash,scanner,forecasts,analysis,archiveSignals,portfolio,risk,backtest,learning,()=>selection()+panel('Закрытые позиции',tradeTable('one')),monitor,settings,paperPage,testnetPage][page]();
- if(page===13)$('mode').textContent="Только проверка";if(page===12)$('mode').textContent=online?'Виртуальный счёт':'Просмотр';if(page===6)calculate();draw()
+ if(page===13)$('mode').textContent="Binance Demo";if(page===12)$('mode').textContent=online?'Виртуальный счёт':'Просмотр';if(page===6)calculate();draw()
 }
 async function refreshData(){
  if(!online||busy)return;
