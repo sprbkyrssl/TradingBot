@@ -1,4 +1,4 @@
-# Binance Quant AI 0.20.0 • Первое знакомство на Ubuntu
+# Binance Quant AI 0.21.0 • Первое знакомство на Ubuntu
 [Фоновый запуск Ubuntu, журнал активности и ограничения Demo](docs/operations20.md)
 
 

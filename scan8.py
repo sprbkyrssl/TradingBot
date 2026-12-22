@@ -9,7 +9,7 @@ from app.scanner import latest,path
 from collect8 import collect
 
 
-def current(symbols,end,directory):
+def current(symbols,end,directory,horizons=HORIZONS):
     start=end-3000*STEP
     if start<START:
         raise ValueError('Requested before training snapshot')
@@ -26,7 +26,7 @@ def current(symbols,end,directory):
     result=dict(trading=False,as_of_ms=end,missing=missing,hours={})
     if targets:
         fs={s:enriched(f) for s,f in frames.items()}
-        for h in HORIZONS:
+        for h in horizons:
             report,_=evaluate(frames,fs,h,targets,start)
             result['hours'][str(h)]={s.split(':')[1]:r for s,r in report['latest'].items()}
     return result
@@ -48,6 +48,36 @@ def persist(db, result, directory, now):
     result['comparison18'] = update(db, now, result)
 
 
+def additional(scan, symbols):
+    selected = set(symbols)
+    extra = []
+    for item in scan.get('excluded', []):
+        symbol = item.get('symbol', '')
+        if (item.get('reason') == 'below_cutoff' and symbol not in selected
+                and re.fullmatch(r'[A-Z0-9]{1,24}USDT', symbol)):
+            selected.add(symbol)
+            extra.append(symbol)
+            if len(selected) >= 9 or len(extra) == 3:
+                break
+    return extra if len(symbols)<9 else []
+
+
+def research(scan, symbols, end, directory):
+    extra = additional(scan, symbols)
+    if extra:
+        collect(directory, extra, end)
+    report = current(symbols+extra, end, directory, horizons=(4,8,12,24))
+    report['extra'] = extra
+    return {k:report[k] for k in ('hours','missing','extra')}
+
+
+def publish(result):
+    target=path().with_name('ensemble_current.json')
+    temp=target.with_suffix('.tmp')
+    temp.write_text(json.dumps(result,allow_nan=False))
+    temp.replace(target)
+
+
 def main():
     scan=latest()
     if scan['stale']:
@@ -63,10 +93,14 @@ def main():
         from app.history import connect, closing
         with closing(connect()) as db:
             persist(db,result,Path(tmp),int(time.time()*1000))
-    target=path().with_name('ensemble_current.json')
-    temp=target.with_suffix('.tmp')
-    temp.write_text(json.dumps(result,indent=2,allow_nan=False))
-    temp.replace(target)
+        # Release the original snapshot before optional market requests.
+        publish(result)
+        try:
+            result['research21'] = research(scan,symbols,end,Path(tmp))
+        except Exception as exc:
+            print('Research scan failed',type(exc).__name__,flush=True)
+            result['research21'] = {'error': True}
+        publish(result)
 
 
 if __name__=='__main__':

@@ -1,0 +1,133 @@
+{
+  "6": {
+    "symbols": [
+      "LINKUSDT",
+      "AVAXUSDT",
+      "DOTUSDT",
+      "ATOMUSDT",
+      "NEARUSDT",
+      "UNIUSDT"
+    ],
+    "hours": {
+      "4": {
+        "n": 5394,
+        "dates": 899,
+        "brier": 0.24955221946267736,
+        "signals": 8,
+        "correct": 3,
+        "flat": 0,
+        "directions": {
+          "LONG": 0,
+          "SHORT": 8,
+          "HOLD": 5386
+        }
+      },
+      "8": {
+        "n": 2694,
+        "dates": 449,
+        "brier": 0.24993409191645374,
+        "signals": 107,
+        "correct": 49,
+        "flat": 0,
+        "directions": {
+          "LONG": 0,
+          "SHORT": 107,
+          "HOLD": 2587
+        }
+      },
+      "12": {
+        "n": 1794,
+        "dates": 299,
+        "brier": 0.24951456810886088,
+        "signals": 41,
+        "correct": 20,
+        "flat": 0,
+        "directions": {
+          "LONG": 0,
+          "SHORT": 41,
+          "HOLD": 1753
+        }
+      },
+      "24": {
+        "n": 894,
+        "dates": 149,
+        "brier": 0.25068141934662225,
+        "signals": 5,
+        "correct": 2,
+        "flat": 0,
+        "directions": {
+          "LONG": 0,
+          "SHORT": 5,
+          "HOLD": 889
+        }
+      }
+    }
+  },
+  "9": {
+    "symbols": [
+      "LINKUSDT",
+      "AVAXUSDT",
+      "DOTUSDT",
+      "ATOMUSDT",
+      "NEARUSDT",
+      "UNIUSDT",
+      "AAVEUSDT",
+      "ETCUSDT",
+      "FILUSDT"
+    ],
+    "hours": {
+      "4": {
+        "n": 8091,
+        "dates": 899,
+        "brier": 0.24963215866425842,
+        "signals": 14,
+        "correct": 5,
+        "flat": 0,
+        "directions": {
+          "LONG": 1,
+          "SHORT": 13,
+          "HOLD": 8077
+        }
+      },
+      "8": {
+        "n": 4041,
+        "dates": 449,
+        "brier": 0.24973936782246678,
+        "signals": 90,
+        "correct": 38,
+        "flat": 0,
+        "directions": {
+          "LONG": 0,
+          "SHORT": 90,
+          "HOLD": 3951
+        }
+      },
+      "12": {
+        "n": 2691,
+        "dates": 299,
+        "brier": 0.2500671461973467,
+        "signals": 72,
+        "correct": 29,
+        "flat": 1,
+        "directions": {
+          "LONG": 0,
+          "SHORT": 72,
+          "HOLD": 2619
+        }
+      },
+      "24": {
+        "n": 1341,
+        "dates": 149,
+        "brier": 0.2521391788969932,
+        "signals": 5,
+        "correct": 2,
+        "flat": 0,
+        "directions": {
+          "LONG": 0,
+          "SHORT": 5,
+          "HOLD": 1336
+        }
+      }
+    }
+  }
+}

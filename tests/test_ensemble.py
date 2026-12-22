@@ -58,3 +58,47 @@ class Ensemble(unittest.TestCase):
             for s in NEW:
                 self.assertEqual(a['hours'][h][s]['decision'],d['latest'][s]['decision'])
                 self.assertAlmostEqual(a['hours'][h][s]['p_up'],d['latest'][s]['p_up'])
+
+    @unittest.skipUnless(all(find_spec(k) for k in ('pandas','sklearn','joblib')),'ML deps')
+    def test_research_selection(self):
+        from scan8 import additional
+        scan={'excluded':[dict(symbol='BADUSDT',reason='wide_spread')]+[
+            dict(symbol=s,reason='below_cutoff') for s in
+            ('BTCUSDT','../BTCUSDT','AUSDT','AUSDT','BUSDT','CUSDT','DUSDT')]}
+        self.assertEqual(additional(scan,['BTCUSDT']),['AUSDT','BUSDT','CUSDT'])
+        self.assertEqual(len(additional(scan,[str(i) for i in range(8)])),1)
+
+    def test_observation_only(self):
+        from app.paper import Paper, STEP
+        account=Paper()
+        account.control('start',STEP)
+        report=dict(as_of_ms=STEP,generated_ms=STEP,trading=False,hours={},
+                    research21={'hours':{'4':{'ETHUSDT':{'decision':'LONG'}}}})
+        account.admit(report,{}, {},STEP)
+        self.assertFalse(account.positions)
+        self.assertEqual(account.events[-1]['candidates'],0)
+
+    @unittest.skipUnless(all(find_spec(k) for k in ('pandas','sklearn','joblib')),'ML deps')
+    def test_primary_survives_research_error(self):
+        import scan8
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        from contextlib import ExitStack
+        import os
+        with ExitStack() as stack:
+            folder=Path(stack.enter_context(TemporaryDirectory()))
+            stack.enter_context(patch.dict(os.environ,BQA_DB=str(folder/'test.sqlite')))
+            scan=dict(stale=False,as_of_ms=scan8.STEP,ranked=[dict(symbol='BTCUSDT')])
+            stack.enter_context(patch.object(scan8,'latest',return_value=scan))
+            stack.enter_context(patch.object(scan8,'collect'))
+            stack.enter_context(patch.object(scan8,'current',return_value={'hours':{'4':{}}}))
+            stack.enter_context(patch.object(scan8,'persist'))
+            target=folder/'ensemble_current.json'
+            def fail(*args):
+                self.assertEqual(json.loads(target.read_text())['hours'],{'4':{}})
+                raise TimeoutError()
+            stack.enter_context(patch.object(scan8,'research',side_effect=fail))
+            scan8.main()
+            result=json.loads(target.read_text())
+            self.assertTrue(result['research21']['error'])
+            self.assertEqual(result['hours'],{'4':{}})
