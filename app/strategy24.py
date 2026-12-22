@@ -56,7 +56,7 @@ def choose(history, current):
     return dict(side=current[method],method=method,score=score,n=n,mean=mean)
 
 
-def study(df, rows, rates, origin):
+def study(df, rows, rates, origin, *, learner=None):
     prices = df[['open','close']].values.tolist()
     times = [r['fundingTime'] for r in rates]
     history = []
@@ -80,6 +80,8 @@ def study(df, rows, rates, origin):
                   for m,side in current.items() if side!='HOLD'}
         if plan['side']!='HOLD':
             trades['selected'] = trades[plan['method']]
+        if learner is not None:
+            learner.observe(rows[i],prices[i+1][0],prices[i+3][1],charge)
         history.append(trades)
     def aggregate(block):
         return {m:summary([x[m] for x in block if m in x]) for m in (*METHODS,'selected')}

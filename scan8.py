@@ -32,6 +32,7 @@ def current(symbols,end,directory,horizons=HORIZONS,technical=False):
         from app.strategy22 import series
         from app.strategy23 import select
         from app.strategy24 import study
+        from app.strategy30 import Learner
         result['technical22'] = {}
         for key in targets:
             symbol = key.split(':')[1]
@@ -39,7 +40,9 @@ def current(symbols,end,directory,horizons=HORIZONS,technical=False):
             row = rows[-1]
             row['plan23'] = select(row,float(frames[key].close.iloc[-1]))
             try:
-                row['study24'] = study(frames[key],rows,funding24[symbol],start)
+                learner = Learner()
+                row['study24'] = study(frames[key],rows,funding24[symbol],start,learner=learner)
+                row['study30'] = learner.report(row)
             except (ValueError,KeyError,TypeError):
                 row['study24'] = {'error':'incomplete_data'}
             result['technical22'][symbol] = row
@@ -115,7 +118,23 @@ def main():
         # Release the original snapshot before optional market requests.
         publish(result)
         try:
-            result['research21'] = research(scan,symbols,end,Path(tmp))
+            report = research(scan,symbols,end,Path(tmp))
+            result['research21'] = report
+            try:
+                from app.journal30 import record
+                from app.history import save
+                with closing(connect()) as db:
+                    for symbol in report['extra']:
+                        if symbol not in report['technical22']:
+                            continue
+                        bars,_ = json.loads((Path(tmp)/(symbol+'.json')).read_text())
+                        for i in (0,1500):
+                            start = end-(3000-i)*STEP
+                            save(db,symbol,'4h',start,start+1500*STEP,bars[i:i+1500])
+                    report['journal30'] = record(db,report['technical22'],end,int(time.time()*1000))
+            except Exception as exc:
+                print('Forecast journal failed',type(exc).__name__,flush=True)
+                report['journal30'] = {'error': True}
         except Exception as exc:
             print('Research scan failed',type(exc).__name__,flush=True)
             result['research21'] = {'error': True}
