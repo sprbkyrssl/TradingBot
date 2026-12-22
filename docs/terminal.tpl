@@ -5,7 +5,7 @@
 @media(max-width:1030px){aside{display:none;width:222px;box-shadow:20px 0 50px #0009}aside.open{display:flex}.menu{display:block}main{margin:0}.split{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.spark{width:38%}header{padding:14px 0;min-height:60px;margin-bottom:14px}}
 @media(max-width:640px){main{padding:0 10px 18px}h1{font-size:20px}.two{grid-template-columns:1fr}.grid{gap:8px}.tile{padding:11px}.tile strong{font-size:18px}.spark{width:28%;height:21px;bottom:11px}.pair{font-size:13px;gap:5px}.coin{height:24px;width:24px;font-size:14px}canvas{height:252px}section{padding:13px}.tabs button{padding:6px 8px}header small{font-size:11px}.tile .mut{font-size:11px}td{font-size:13px}.grid .tile small{font-size:11px}.controls input{max-width:100%}form{grid-template-columns:1fr}#ohlc{font-size:11px}}
 .tabs button.on{background:#193935;color:var(--a)}.wrap td:last-child{white-space:normal;min-width:160px}.wrap td{text-align:left}.wrap th{text-align:left}.wrap table{table-layout:auto}.wrap td:last-child{max-width:320px}</style>
-<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.21.0</div></aside>
+<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.22.0</div></aside>
 <main><header><div class="row"><button class="menu" aria-label="Меню" onclick="$('side').classList.toggle('open')">☰</button><h1 id="title"></h1></div><div class="row"><span class="pill" id="mode"></span><small id="stamp"></small><button id="refresh" onclick="refreshData()">Обновить</button></div></header><div id="alert"></div><div id="view"></div><footer>Binance Quant AI · Исследовательский режим. Реальные ордера не отправляются.</footer></main>
 <script>
 const D=BUNDLE_JSON;
@@ -72,6 +72,15 @@ async function loadLocal(){
  render()
 }
 let researchHours='8';
+function technical22(report){
+ if(!report?.technical22)return '';
+ const regimes={up:'Рост',down:'Снижение',range:'Боковой'};
+ const rows=Object.entries(report.technical22).map(([symbol,x])=>tr([
+  esc(symbol),regimes[x.regime],fmt(x.rsi,1),fmt(x.ema_gap,6),fmt(x.macd_hist,6),fmt(x.atr,6),
+  pill(x.signals.trend),pill(x.signals.reversal),pill(x.signals.range_rsi),pill(x.signals.combined)]));
+ return panel('Стратегии · 12 часов','<p>По закрытым свечам 4 ч. Только наблюдение. Выбор горизонта выше относится к прогнозу ансамбля.</p>'+
+ table(['Пара','Рынок','RSI','EMA 20 − 50','MACD · гист.','ATR','Тренд','Разворот','RSI в боковике','Комбинация'],rows));
+}
 function researchPanel(report){
  const title='Расширенный поиск · только наблюдение';
  if(!report)return panel(title,'<p>Ожидаем дополнительный расчёт. Повторно откройте рабочий расчёт API.</p>');
@@ -103,7 +112,7 @@ function forecasts(){
  return nav+period()+panel('Расчёт на '+date(localReport.as_of_ms)+' · '+prefs.zone,
    '<p>Входы Paper и Demo определяет основная модель. Экспериментальная оценка используется только для сравнения.</p>'+
    table(['Пара','Рост','Решение','Эксперимент · рост','Дат для весов','Причины'],rows)+
-   '<p>Недостаточно истории для пар — '+esc(Object.keys(localReport.missing).join(', ')||'нет')+'</p>')+researchPanel(localReport.research21)+stats;
+   '<p>Недостаточно истории для пар — '+esc(Object.keys(localReport.missing).join(', ')||'нет')+'</p>')+researchPanel(localReport.research21)+technical22(localReport.research21)+stats;
  }
 
  let r=D.pred.hours[h][sym];
@@ -195,7 +204,7 @@ function monitor(){
  return activityPanel(system?.activity)+panel('Состояние терминала',line('Источник',online?'Локальный сервис':'Автономный файл')+line('API',system?(system.status==='ok'?'Доступен':'Проверьте процессы'):online?'Нет проверки':'Не подключён')+line('Фоновые задачи',system?system.workers+' / 3':'—')+line('Копия базы',system?.backup_ms?date(system.backup_ms):'Нет данных')+line('Реальная торговля','Отключена')+line('Последняя котировка API',live?date(live.as_of_ms):'Нет')+line('Ошибка обновления',esc(error||'Нет')))+(online?panel('Рабочие данные','<p>Доступны при запуске соответствующих модулей.</p>'+['scanner','ensemble/current','learning/current','docs'].map(x=>'<a class="link" target="_blank" href="/'+x+'">/'+x+' ↗</a>').join(' ')):'')
 }
 function save(){try{localStorage.quant12=JSON.stringify(prefs)}catch{}render()}
-function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.21.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. Анализ доступен без ключей. Ордера доступны только в Demo после отдельного запуска.</p>')}
+function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.22.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. Анализ доступен без ключей. Ордера доступны только в Demo после отдельного запуска.</p>')}
 let paperState=null,paperError='',paperBusy=false;
 async function paperUpdate(cmd){
  if(!online||paperBusy)return;

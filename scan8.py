@@ -9,7 +9,7 @@ from app.scanner import latest,path
 from collect8 import collect
 
 
-def current(symbols,end,directory,horizons=HORIZONS):
+def current(symbols,end,directory,horizons=HORIZONS,technical=False):
     start=end-3000*STEP
     if start<START:
         raise ValueError('Requested before training snapshot')
@@ -24,6 +24,9 @@ def current(symbols,end,directory,horizons=HORIZONS):
         except (ValueError,KeyError,IndexError,FileNotFoundError):
             missing[s]='incomplete_history'
     result=dict(trading=False,as_of_ms=end,missing=missing,hours={})
+    if technical:
+        from app.strategy22 import series
+        result['technical22'] = {key.split(':')[1]:series(frames[key])[-1] for key in targets}
     if targets:
         fs={s:enriched(f) for s,f in frames.items()}
         for h in horizons:
@@ -66,9 +69,9 @@ def research(scan, symbols, end, directory):
     extra = additional(scan, symbols)
     if extra:
         collect(directory, extra, end)
-    report = current(symbols+extra, end, directory, horizons=(4,8,12,24))
+    report = current(symbols+extra, end, directory, horizons=(4,8,12,24),technical=True)
     report['extra'] = extra
-    return {k:report[k] for k in ('hours','missing','extra')}
+    return {k:report[k] for k in ('hours','missing','extra','technical22')}
 
 
 def publish(result):
