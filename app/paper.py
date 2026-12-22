@@ -101,9 +101,16 @@ class Paper(Account):
         self.ms=at
         self.processed=anchor
         seen=set()
+        holds = {}
+        total = 0
         for h in ('4','24','168','720'):
             for s,r in report['hours'].get(h,{}).items():
-                if r['decision']=='HOLD' or s in seen:
+                total += 1
+                if r['decision']=='HOLD':
+                    for reason in set(r.get('reasons') or ['HOLD']):
+                        holds[reason] = holds.get(reason,0)+1
+                    continue
+                if s in seen:
                     continue
                 seen.add(s)
                 signal=Signal(symbol=s,side=r['decision'],hours=int(h))
@@ -118,7 +125,8 @@ class Paper(Account):
                     self.positions[s]['hours']=int(h)
                     self.events[-1]['hours']=int(h)
         self.guard(self.marks)
-        self.events.append(dict(event='batch',ms=at,candidates=len(seen)))
+        self.events.append(dict(event='batch',ms=at,candidates=len(seen),
+                                evaluated=total,holds=holds,missing=len(report.get('missing',{}))))
 
     def minute(self,start,bars):
         if start!=self.cursor or not self.positions.keys()<=bars.keys():

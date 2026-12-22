@@ -26,7 +26,10 @@ def current(symbols,end,directory,horizons=HORIZONS,technical=False):
     result=dict(trading=False,as_of_ms=end,missing=missing,hours={})
     if technical:
         from app.strategy22 import series
+        from app.strategy23 import select
         result['technical22'] = {key.split(':')[1]:series(frames[key])[-1] for key in targets}
+        for symbol,row in result['technical22'].items():
+            row['plan23'] = select(row,float(frames['current:'+symbol].close.iloc[-1]))
     if targets:
         fs={s:enriched(f) for s,f in frames.items()}
         for h in horizons:

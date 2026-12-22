@@ -1,4 +1,7 @@
-# Binance Quant AI 0.22.0 • Первое знакомство на Ubuntu
+# Binance Quant AI 0.23.0 • Первое знакомство на Ubuntu
+
+[Отбор и выходы v0.23](docs/strategy23.md) · диагностика HOLD в Paper Trading и проверка адаптивных выходов в режиме наблюдения.
+
 [Фоновый запуск Ubuntu, журнал активности и ограничения Demo](docs/operations20.md)
 
 

@@ -5,7 +5,7 @@
 @media(max-width:1030px){aside{display:none;width:222px;box-shadow:20px 0 50px #0009}aside.open{display:flex}.menu{display:block}main{margin:0}.split{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.spark{width:38%}header{padding:14px 0;min-height:60px;margin-bottom:14px}}
 @media(max-width:640px){main{padding:0 10px 18px}h1{font-size:20px}.two{grid-template-columns:1fr}.grid{gap:8px}.tile{padding:11px}.tile strong{font-size:18px}.spark{width:28%;height:21px;bottom:11px}.pair{font-size:13px;gap:5px}.coin{height:24px;width:24px;font-size:14px}canvas{height:252px}section{padding:13px}.tabs button{padding:6px 8px}header small{font-size:11px}.tile .mut{font-size:11px}td{font-size:13px}.grid .tile small{font-size:11px}.controls input{max-width:100%}form{grid-template-columns:1fr}#ohlc{font-size:11px}}
 .tabs button.on{background:#193935;color:var(--a)}.wrap td:last-child{white-space:normal;min-width:160px}.wrap td{text-align:left}.wrap th{text-align:left}.wrap table{table-layout:auto}.wrap td:last-child{max-width:320px}</style>
-<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.22.0</div></aside>
+<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.23.0</div></aside>
 <main><header><div class="row"><button class="menu" aria-label="Меню" onclick="$('side').classList.toggle('open')">☰</button><h1 id="title"></h1></div><div class="row"><span class="pill" id="mode"></span><small id="stamp"></small><button id="refresh" onclick="refreshData()">Обновить</button></div></header><div id="alert"></div><div id="view"></div><footer>Binance Quant AI · Исследовательский режим. Реальные ордера не отправляются.</footer></main>
 <script>
 const D=BUNDLE_JSON;
@@ -78,7 +78,10 @@ function technical22(report){
  const rows=Object.entries(report.technical22).map(([symbol,x])=>tr([
   esc(symbol),regimes[x.regime],fmt(x.rsi,1),fmt(x.ema_gap,6),fmt(x.macd_hist,6),fmt(x.atr,6),
   pill(x.signals.trend),pill(x.signals.reversal),pill(x.signals.range_rsi),pill(x.signals.combined)]));
- return panel('Стратегии · 12 часов','<p>По закрытым свечам 4 ч. Только наблюдение. Выбор горизонта выше относится к прогнозу ансамбля.</p>'+
+ const plans=Object.entries(report.technical22).filter(([,x])=>x.plan23).map(([symbol,{plan23:p}])=>
+ tr([esc(symbol),pill(p.side),esc(p.reason),p.risk?fmt(p.risk,6):'—',p.reward?fmt(p.reward,6):'—']));
+ return (plans.length?panel('Отбор и выходы · наблюдение','<p>Дистанции от следующей цены открытия в USDT на единицу актива. Срок до 12 часов. На Paper Trading не влияет.</p>'+
+ table(['Пара','Сигнал','Причина','До стопа','До цели'],plans)):'')+panel('Стратегии · 12 часов','<p>По закрытым свечам 4 ч. Только наблюдение. Выбор горизонта выше относится к прогнозу ансамбля.</p>'+
  table(['Пара','Рынок','RSI','EMA 20 − 50','MACD · гист.','ATR','Тренд','Разворот','RSI в боковике','Комбинация'],rows));
 }
 function researchPanel(report){
@@ -204,7 +207,7 @@ function monitor(){
  return activityPanel(system?.activity)+panel('Состояние терминала',line('Источник',online?'Локальный сервис':'Автономный файл')+line('API',system?(system.status==='ok'?'Доступен':'Проверьте процессы'):online?'Нет проверки':'Не подключён')+line('Фоновые задачи',system?system.workers+' / 3':'—')+line('Копия базы',system?.backup_ms?date(system.backup_ms):'Нет данных')+line('Реальная торговля','Отключена')+line('Последняя котировка API',live?date(live.as_of_ms):'Нет')+line('Ошибка обновления',esc(error||'Нет')))+(online?panel('Рабочие данные','<p>Доступны при запуске соответствующих модулей.</p>'+['scanner','ensemble/current','learning/current','docs'].map(x=>'<a class="link" target="_blank" href="/'+x+'">/'+x+' ↗</a>').join(' ')):'')
 }
 function save(){try{localStorage.quant12=JSON.stringify(prefs)}catch{}render()}
-function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.22.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. Анализ доступен без ключей. Ордера доступны только в Demo после отдельного запуска.</p>')}
+function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.23.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. Анализ доступен без ключей. Ордера доступны только в Demo после отдельного запуска.</p>')}
 let paperState=null,paperError='',paperBusy=false;
 async function paperUpdate(cmd){
  if(!online||paperBusy)return;
@@ -226,9 +229,14 @@ function paperPage(){
  const button=(name,text,kind='')=>'<button class="'+kind+'" onclick="paperUpdate(\''+name+'\')">'+text+'</button>';
  const buttons=button('scan','Только анализ')+button('analysis','Остановить анализ и входы')+(a.mode==='stopped'?'':(a.mode==='running'?button('pause','Пауза'):button('start','Запустить Paper Trading','primary'))+button('stop','Экстренная остановка','down'));
  const positions=Object.entries(a.positions);
+ const batch=a.events.find(e=>e.event==='batch');
+ const detail=batch?.holds?panel('Последний отбор · '+date(batch.ms),
+ line('Оценок по парам и горизонтам',batch.evaluated)+line('Пар без истории',batch.missing)+line('Уникальных кандидатов',batch.candidates)+
+ Object.entries(batch.holds).map(([k,n])=>line(esc(reasons[k]||k),n)).join('')+
+ '<p>У одного HOLD может быть несколько причин. Отказы после отбора указаны в событиях.</p>'):'';
  const warn=paperError||a.problem||a.halt||(positions.length&&Date.now()-a.cursor>180000?'Котировки отстают':'');
  return activityPanel(a.activity)+panel('Виртуальный счёт · старт 50 USDT','<p>Сначала выберите «Только анализ» и посмотрите рабочий расчёт. Paper Trading использует только виртуальные средства.</p><div class="row">'+buttons+'</div>'+line('Режим',modes[a.mode])+line('Автоанализ',a.auto?states[a.analysis_status]:'Выключен')+line('Последняя обработанная минута',a.cursor?date(a.cursor):'—')+'<button class="link" onclick="go(2);loadLocal()">Открыть рабочий расчёт ↗</button>')+
- (warn?'<div class="notice">Проверьте состояние · '+esc(warn)+'</div>':'')+
+ detail+(warn?'<div class="notice">Проверьте состояние · '+esc(warn)+'</div>':'')+
  grid([card('Баланс',fmt(a.cash)),card('Капитал',fmt(a.equity),'USDT'),card('Открытый результат',fmt(a.equity-a.cash,4)),card('Позиций',positions.length+' / 2')])+
  panel('Открытые позиции',positions.length?table(['Пара','Сторона','Количество','Вход','Цена','Стоп','Цель','P&L'],positions.map(([s,p])=>tr([esc(s),pill(p.d===1?'LONG':'SHORT'),fmt(p.q,6),fmt(p.entry,5),fmt(p.mark,5),fmt(p.stop,5),fmt(p.target,5),fmt(p.unrealized,4)]))):'<p>Открытых позиций нет. При HOLD счёт остаётся свободным.</p>')+
  panel('Издержки и просадка, USDT',line('Комиссии',fmt(a.fees,4))+line('Проскальзывание',fmt(a.slippage,4))+line('Финансирование',fmt(a.funding,4))+line('Максимальная просадка',fmt(a.drawdown,4)))+

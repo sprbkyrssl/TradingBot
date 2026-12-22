@@ -112,3 +112,32 @@ class PaperTests(unittest.TestCase):
                 self.assertEqual(response['mode'],mode)
                 self.assertFalse(response['trading'])
             self.assertEqual(c.post('/paper/start',headers=headers).status_code,409)
+
+
+class PaperCycle23(unittest.TestCase):
+    def test_diagnostics(self):
+        a = Paper()
+        a.control('start',T)
+        r = report('HOLD')
+        r['hours']['4'][S]['reasons'] = ['low_confidence','no_consensus']
+        advance(a,r,market,T+MIN+3000)
+        self.assertEqual(a.events[-1]['holds'],dict(low_confidence=1,no_consensus=1))
+        self.assertEqual(a.events[-1]['evaluated'],1)
+        self.assertFalse(a.positions)
+
+    def test_automatic_exits(self):
+        for side in ('LONG','SHORT'):
+            for reason in ('stop','target'):
+                a = account(side)
+                self.assertIn(S,a.positions)
+                up = (side=='LONG') == (reason=='target')
+                def feed(route,**kw):
+                    rows = market(route,**kw)
+                    for row in rows:
+                        row[2 if up else 3] = 120 if up else 80
+                    return rows
+                advance(a,report(side),feed,T+2*MIN+3000)
+                self.assertFalse(a.positions)
+                self.assertEqual([e['event'] for e in a.events].count('entry'),1)
+                self.assertEqual(a.events[-1]['reason'],reason)
+                self.assertEqual(a.cash>50,reason=='target')
