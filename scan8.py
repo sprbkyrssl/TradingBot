@@ -17,9 +17,13 @@ def current(symbols,end,directory,horizons=HORIZONS,technical=False):
     # Internal keys distinguish new observations from fixed development histories.
     missing={}
     targets=[]
+    funding24={}
     for s in symbols:
         try:
-            frames['current:'+s]=frame(s,*json.loads((directory/(s+'.json')).read_text()),start)
+            bars,rates=json.loads((directory/(s+'.json')).read_text())
+            frames['current:'+s]=frame(s,bars,rates,start)
+            if technical:
+                funding24[s]=rates
             targets.append('current:'+s)
         except (ValueError,KeyError,IndexError,FileNotFoundError):
             missing[s]='incomplete_history'
@@ -27,9 +31,18 @@ def current(symbols,end,directory,horizons=HORIZONS,technical=False):
     if technical:
         from app.strategy22 import series
         from app.strategy23 import select
-        result['technical22'] = {key.split(':')[1]:series(frames[key])[-1] for key in targets}
-        for symbol,row in result['technical22'].items():
-            row['plan23'] = select(row,float(frames['current:'+symbol].close.iloc[-1]))
+        from app.strategy24 import study
+        result['technical22'] = {}
+        for key in targets:
+            symbol = key.split(':')[1]
+            rows = series(frames[key])
+            row = rows[-1]
+            row['plan23'] = select(row,float(frames[key].close.iloc[-1]))
+            try:
+                row['study24'] = study(frames[key],rows,funding24[symbol],start)
+            except (ValueError,KeyError,TypeError):
+                row['study24'] = {'error':'incomplete_data'}
+            result['technical22'][symbol] = row
     if targets:
         fs={s:enriched(f) for s,f in frames.items()}
         for h in horizons:
