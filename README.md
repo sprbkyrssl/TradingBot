@@ -1,6 +1,6 @@
-# Binance Quant AI 0.41.0
+# Binance Quant AI 0.41.1
 
-[Часовой тест Paper Trading на котировках Binance](docs/paper-hour.md)
+[Импульсный тест · 30 минут Paper Trading на котировках Binance](docs/paper-hour.md)
 
 [Адаптивные входы Paper и Binance Demo](docs/demo40.md) · выбор источника, сроки и проверка исполнения.
 

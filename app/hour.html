@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quant AI · Часовой тест</title>
+<title>Quant AI · Импульсный тест · 30 минут</title>
 <style>
 body{background:#090e18;color:#edf5ff;font:15px/1.55 system-ui;margin: auto;padding:20px;max-width:1120px}
 section,article{background:#101925;border:1px solid #273544;border-radius:14px;padding:16px;margin:14px 0}
@@ -11,55 +11,57 @@ iframe{width:100%;height:390px;border:0}table{width:100%;text-align:right;border
 td,th{padding:10px;border-bottom:1px solid #263244}th,small,p,article{color:#a5b8ce}b{color:white}
 </style>
 <header><a href="/">← Quant AI</a><small>Binance USDⓈ-M · Только виртуальные сделки</small></header>
-<h1>Часовой тест</h1>
+<h1>Импульсный тест · 30 минут</h1>
 <nav><select id="pair" aria-label="Контракт"><option>BTCUSDT</option><option>ETHUSDT</option><option>XRPUSDT</option></select>
-<select id="period" aria-label="Интервал"><option value="5">5 минут</option><option value="15">15 минут</option></select>
-<button id="go" disabled>Начать на 1 час</button><button id="halt" disabled>Прервать</button></nav>
-<p>Первый расчёт сразу. Последнее закрытие выше предыдущего — LONG, ниже — SHORT, равно — HOLD. На каждом шаге предыдущая позиция закрывается. До 25 USDT на вход.</p>
+<button id="go" disabled>Начать на 30 минут</button><button id="halt" disabled>Прервать</button></nav>
+<p>Бот проверяет импульс примерно раз в секунду. Входы по сигналу, выходы по цели, стопу, откату или в конце теста. Сделок может не быть.</p>
+<output id="quote"></output>
 <section><header><strong id="session">Загрузка…</strong><output id="status"></output></header><small id="warn" role="alert"></small></section>
-<aside><article>Баланс, USDT<b id="cash">—</b></article><article>Закрытый итог, USDT<b id="net">—</b></article><article>Закрыто сделок<b id="count">—</b></article><article>Позиция<b id="side">—</b></article></aside>
+<aside><article>Баланс, USDT<b id="cash">—</b></article><article>Закрытый итог, USDT<b id="net">—</b></article><article>Закрыто сделок<b id="count">—</b></article><article>Позиция<b id="side">—</b></article><article>Открытый итог, USDT<b id="floating">—</b></article></aside>
 <section><header><h3>График TradingView</h3><a id="link" target="_blank" rel="noopener">Открыть отдельно ↗</a></header>
 <iframe id="chart" title="TradingView" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
-<small>Свечи и цены исполнения тест получает напрямую от Binance Futures. График служит для сверки.</small></section>
+<small>Лучшие цены покупки и продажи тест получает напрямую от Binance Futures. График служит для сверки на минутном интервале.</small></section>
 <section style="overflow:auto"><h3>Журнал последней сессии</h3>
-<table><thead><tr><th>Алматы</th><th>Выход</th><th>Комиссия</th><th>Итог, USDT</th><th>Новый сигнал</th><th>Вход</th><th>Баланс</th></tr></thead><tbody id="rows"></tbody></table>
+<table><thead><tr><th>Алматы</th><th>Выход</th><th>Комиссия</th><th>Итог, USDT</th><th>Действие</th><th>Причина</th><th>Секунд</th><th>Вход</th><th>Баланс</th></tr></thead><tbody id="rows"></tbody></table>
 <p>Комиссия 0,05% и проскальзывание 0,02% на сторону учтены при закрытии. Без финансирования и глубины стакана. При прерывании открытая позиция остаётся без результата.</p></section>
 <script>
-const $=id=>document.getElementById(id), pair=$('pair'),period=$('period')
+const $=id=>document.getElementById(id), pair=$('pair')
 let last='',busy=false,seen=0
 function draw(){
- const symbol='BINANCE:'+pair.value+'.P', interval=period.value
+ const symbol='BINANCE:'+pair.value+'.P', interval='1'
  if(last===symbol+interval)return
  last=symbol+interval
  $('link').href='https://www.tradingview.com/chart/?symbol='+encodeURIComponent(symbol)+'&interval='+interval
  $('chart').srcdoc='<style>body,html,.tradingview-widget-container{height:100%;margin:0}</style><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget" style="height:calc(100% - 30px)"></div><a style="color:#65dcca" href="https://www.tradingview.com/" target="_blank">TradingView</a><script async src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js">'+JSON.stringify({symbol,interval,autosize:true,theme:'dark',locale:'ru',timezone:'Asia/Almaty'})+'<\/script></div>'
 }
-pair.onchange=period.onchange=draw
+pair.onchange=draw
 function render(s){
  const active=s.status==='running', events=s.events||[], e=events.at(-1)||{}
- if(s.start && seen!==s.start){pair.value=s.symbol;period.value=s.minutes;seen=s.start}
+ if(s.start && seen!==s.start){pair.value=s.symbol;seen=s.start}
  draw()
- pair.disabled=period.disabled=$('go').disabled=active
+ pair.disabled=$('go').disabled=active
  $('halt').disabled=!active
- $('session').textContent=s.start?s.symbol+' · '+s.minutes+' мин · '+new Date(s.start).toLocaleString('ru',{timeZone:'Asia/Almaty'})+' Алматы':'Готов к запуску'
- $('status').textContent=({running:'В работе · '+Math.max(0,Math.ceil((s.start+3600000-Date.now())/60000))+' мин осталось',done:'Завершено',error:'Ошибка · '+s.error,interrupted:'Прервано'})[s.status]||''
+ $('session').textContent=s.start?s.symbol+' · '+ '30 мин · '+new Date(s.start).toLocaleString('ru',{timeZone:'Asia/Almaty'})+' Алматы':'Готов к запуску'
+ $('status').textContent=({running:'В работе · '+Math.max(0,Math.ceil((s.start+1800000-Date.now())/60000))+' мин осталось',done:'Завершено',error:'Ошибка · '+s.error,interrupted:'Прервано'})[s.status]||''
  const balance=Number(e.balance??50)
  $('cash').textContent=balance.toFixed(4)
  $('net').textContent=(balance-50).toFixed(4)
  $('count').textContent=e.trades||0
  $('side').textContent=active && e.entry?e.side:'—'
+ $('quote').textContent=s.quote?'Bid '+s.bid+' · Ask '+s.ask+' · '+new Date(s.quote).toLocaleTimeString('ru',{timeZone:'Asia/Almaty'})+' Алматы · '+(active&&Date.now()-s.quote>4000?'Нет свежих цен':s.reason):active?'Подключение к Binance…':''
+ $('floating').textContent=active&&e.entry&&s.open_net!=null?Number(s.open_net).toFixed(4):'—'
  $('rows').replaceChildren()
  for(const x of events.slice().reverse()){
  const row=$('rows').insertRow()
- for(const v of [new Date(x.time).toLocaleTimeString('ru',{timeZone:'Asia/Almaty'}),x.exit,x.fee,x.net,x.side,x.entry,x.balance])
+ for(const v of [new Date(x.time).toLocaleTimeString('ru',{timeZone:'Asia/Almaty'}),x.exit,x.fee,x.net,x.side,x.reason,x.seconds==null?"—":x.seconds+" с",x.entry,x.balance])
  row.insertCell().textContent=v==null?'—':isNaN(Number(v))?v:Number(v).toFixed(6)
  }
 }
 async function refresh(action){
- if(busy)return
+ if(busy){if(action)setTimeout(()=>refresh(action),150);return}
  busy=true
  try{
- const r=await fetch(action?'/hour/control?action='+action+'&symbol='+pair.value+'&minutes='+period.value:'/hour/status',{method:action?'POST':'GET',headers:{'X-Hour':'virtual'},cache:'no-store'})
+ const r=await fetch(action?'/hour/control?action='+action+'&symbol='+pair.value:'/hour/status',{method:action?'POST':'GET',headers:{'X-Hour':'virtual'},cache:'no-store'})
  if(!r.ok)throw Error(r.status)
  render(await r.json());$('warn').textContent=''
  }catch(err){$('warn').textContent='Не удалось подтвердить состояние. '+err;$('go').disabled=true}
@@ -67,5 +69,5 @@ async function refresh(action){
 }
 $('go').onclick=()=>refresh('start')
 $('halt').onclick=()=>{if(confirm('Прервать без итогового закрытия?'))refresh('stop')}
-refresh();setInterval(()=>refresh(),3000)
+refresh();setInterval(()=>refresh(),1000)
 </script></html>
