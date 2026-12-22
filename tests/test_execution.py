@@ -23,7 +23,7 @@ class Execution(unittest.TestCase):
         self.enterContext(patch.object(ex.paper, 'load', return_value=(0,self.paper)))
         self.enterContext(patch.object(demo,'credentials',return_value=('fake','secret')))
         self.mode = self.enterContext(patch.object(demo,'signed',return_value={'dualSidePosition':False}))
-        self.snapshot = dict(positions=[],margin_orders='0',available='100')
+        self.snapshot = dict(positions=[],margin_balance='100',margin_orders='0',available='100')
         self.enterContext(patch.object(demo,'account_data',return_value=self.snapshot))
         self.enterContext(patch.object(demo,'public',side_effect=self.public))
         self.transport = patch.object(demo,'_send',side_effect=self.send)
@@ -209,3 +209,45 @@ class Execution(unittest.TestCase):
             with self.assertRaises(HTTPException):
                 ex.exchange(('fake','secret'),'POST','/unexpected')
             self.assertEqual(https.call_count,1)
+
+    def test_daily_halt_closes_and_survives_restart(self):
+        self.engine.start()
+        self.signal()
+        self.engine.cycle()
+        self.snapshot['margin_balance']='98.50'
+        self.engine.cycle()
+        self.assertEqual(self.posts[-1]['reduceOnly'],'true')
+        self.assertTrue(self.engine.flatten)
+        self.engine.cycle()
+        self.engine.cycle()
+        self.snapshot['margin_balance']='100'
+        with self.assertRaises(HTTPException):
+            ex.Engine().start()
+
+    def test_recovery_cycle_before_entry(self):
+        self.engine.start()
+        self.signal()
+        with patch.object(demo,'account_data',side_effect=HTTPException(502,'offline')):
+            self.engine.tick()
+        self.assertTrue(self.engine.recovering)
+        self.engine.retry_after=0
+        self.engine.tick()
+        self.assertFalse(self.posts)
+        self.engine.tick()
+        self.assertEqual(len(self.posts),3)
+
+    def test_loss_reserve(self):
+        self.engine.start()
+        self.signal()
+        self.snapshot['margin_balance']='98.99'
+        with self.assertRaises(HTTPException):
+            self.engine.cycle()
+        self.assertFalse(self.posts)
+
+    def test_drawdown_latch(self):
+        risk=ex.demo_risk
+        risk.observe(dict(margin_balance='100'),1)
+        self.assertEqual(risk.observe(dict(margin_balance='98'),2)['halt'],'daily')
+        self.assertIsNone(risk.observe(dict(margin_balance='98'),risk.DAY)['halt'])
+        self.assertEqual(risk.observe(dict(margin_balance='95'),risk.DAY+1)['halt'],'drawdown')
+        self.assertEqual(risk.observe(dict(margin_balance='105'),2*risk.DAY)['halt'],'drawdown')

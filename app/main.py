@@ -42,7 +42,7 @@ async def lifespan(app):
 
 logging.basicConfig(level=os.getenv("BQA_LOG_LEVEL", "INFO").upper())
 log = logging.getLogger("bqa")
-app = FastAPI(title="Binance Quant AI · Public data", version="0.19.0",lifespan=lifespan)
+app = FastAPI(title="Binance Quant AI · Public data", version="0.20.0",lifespan=lifespan)
 app.include_router(paper.router)
 app.include_router(testnet_router)
 app.include_router(router)
@@ -91,7 +91,13 @@ def health():
     workers=getattr(app.state,'workers',[])
     alive=sum(thread.is_alive() for thread in workers)
     latest=max((p.stat().st_mtime for p in copies().glob('*.sqlite')), default=None)
-    return dict(status='ok' if alive==3 else 'degraded',pid=os.getpid(),workers=alive,
+    activity=None
+    if alive:
+        try:
+            activity=paper.activity(paper.load()[1],paper.now_ms())
+        except (ValueError,sqlite3.Error):
+            log.warning('Paper activity unavailable')
+    return dict(activity=activity,status='ok' if alive==3 else 'degraded',pid=os.getpid(),workers=alive,
                 backup_ms=int(latest*1000) if latest else None, trading=False,mode='public_read_only')
 
 

@@ -352,13 +352,40 @@ def analysis(stop):
         stop.wait(5)
 
 
+def activity(account, now):
+    boundary = now // STEP * STEP
+    with closing(connect()) as db:
+        rows = db.execute("""SELECT json_extract(payload,'$.event'),count(*),
+            sum(coalesce(json_extract(payload,'$.candidates'),0)),
+            max(json_extract(payload,'$.ms')) FROM paper_events
+            WHERE json_extract(payload,'$.ms') BETWEEN ? AND ? GROUP BY 1""",
+            (now-DAY,now)).fetchall()
+    stats = {kind:(count,total,last) for kind,count,total,last in rows}
+    batches, candidates, last = stats.get('batch',(0,0,None))
+    if account.problem or account.analysis_status=='error':
+        message='Ошибка обработки. Проверьте журнал сервера'
+    elif not account.auto or account.mode!='running' or account.halt:
+        message='Новые виртуальные входы отключены'
+    elif account.processed != boundary:
+        message=('Пропущено обновление за текущие 4 часа' if now-boundary>=16*MIN
+                 else 'Ожидание нового расчёта')
+    elif not batches:
+        message='Ожидание записи в журнале'
+    else:
+        message='Расчёт обработан'
+        if not candidates:
+            message+=' · за сутки сигналов для входа нет'
+    return dict(message=message,batches=batches,candidates=candidates,last=last,
+                entries=stats.get('entry',(0,))[0],rejects=stats.get('reject',(0,))[0])
+
+
 @router.get('/status')
 def status():
     rev,a=load()
     with closing(connect()) as db:
         events=[json.loads(r[0]) for r in db.execute(
             'SELECT payload FROM paper_events ORDER BY id DESC LIMIT 100')]
-    return dict(**a.summary(),revision=rev,events=events)
+    return dict(**a.summary(),revision=rev,events=events,activity=activity(a,now_ms()))
 
 
 @router.post('/{cmd}')

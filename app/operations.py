@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -93,13 +94,69 @@ def finish(proc):
     proc.wait()
 
 
+def check_port():
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(('127.0.0.1',8000))
+        except OSError as exc:
+            raise SystemExit('Порт 8000 недоступен. Проверьте уже запущенный сервер.') from exc
+
+
+def unit_text(root):
+    path=str(root.resolve())
+    if any(c in path for c in ('\n','\r','\\','"',"'")):
+        raise ValueError('Проверьте путь к папке проекта')
+    return f"""[Unit]
+Description=Binance Quant AI local dashboard
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory={path.replace('%','%%')}
+ExecStart=/bin/bash start.sh
+Environment=OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 PYTHONUNBUFFERED=1
+UnsetEnvironment=BQA_DB
+UMask=0077
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=30
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
+"""
+
+
+def install_service():
+    if os.geteuid()==0 or os.getenv('BQA_DB'):
+        raise SystemExit('Выполните без sudo с базой проекта по умолчанию.')
+    check_port()
+    path=Path.home()/'.config/systemd/user/binancequantai.service'
+    content=unit_text(Path(__file__).resolve().parent.parent)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    if not path.exists():
+        with path.open('x') as f:
+            f.write(content)
+    elif path.read_text()!=content:
+        raise SystemExit(f'Существующий файл отличается. Проверьте {path}')
+    for args in (['daemon-reload'],['enable','--now',path.name]):
+        subprocess.run(['systemctl','--user',*args],check=True)
+    print('Проверьте запуск через systemctl --user status binancequantai')
+
+
 def supervise():
     stop=threading.Event()
-    for sig in (signal.SIGTERM,signal.SIGINT):
+    for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):
         signal.signal(sig,lambda *_:stop.set())
     failures=[]
     next_copy=0
     while not stop.is_set():
+        check_port()
         proc=subprocess.Popen([sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1',
                                '--port','8000','--no-access-log'],start_new_session=True)
         try:
@@ -139,10 +196,13 @@ def main():
     parser=argparse.ArgumentParser()
     commands=parser.add_subparsers(dest='action')
     commands.add_parser('backup')
+    commands.add_parser('service-install')
     restore_cmd=commands.add_parser('restore')
     restore_cmd.add_argument('source',type=Path)
     restore_cmd.add_argument('folder',type=Path)
     args=parser.parse_args()
+    if args.action=='service-install':
+        return install_service()
     if args.action=='backup':
         return backup()
     if args.action=='restore':

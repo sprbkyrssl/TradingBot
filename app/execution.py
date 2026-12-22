@@ -12,6 +12,7 @@ from fastapi import HTTPException, Request
 
 from . import paper, testnet as demo
 from .history import connect
+from . import demo_risk
 
 ORDER = '/fapi/v1/order'
 ALGO = '/fapi/v1/algoOrder'
@@ -92,7 +93,7 @@ def plan(symbol, position):
         if not demo.num(filters['PRICE_FILTER']['minPrice']) <= trigger <= demo.num(filters['PRICE_FILTER']['maxPrice']):
             demo.fail('Защита вне диапазона цен')
     risk_unit = abs(limit - stop) + (limit + stop) * D('.001')
-    size = min(position['q'], SLOT / max(ref, limit), D('.5') / risk_unit)
+    size = min(position['q'], SLOT / max(ref, limit), demo_risk.RULES.risk / risk_unit)
     qty = (size / step).to_integral_value(ROUND_FLOOR) * step
     if qty <= 0:
         demo.fail('Недостаточно номинала для шага количества')
@@ -191,9 +192,15 @@ class Engine:
         self.checked = 0
         self.turn = 0
         self.retry_after = 0
+        self.failures = 0
+        self.last_ok = 0
+        self.recovering = False
 
     def status(self):
         return dict(running=self.running, closing=self.flatten, message=self.message,
+                    risk=demo_risk.status(), last_ok=self.last_ok, failures=self.failures,
+                    recovering=self.recovering, retry_after=self.retry_after,
+                    unresolved=len(records()),
                     checked=self.checked, trades=[{k:v for k,v in row.items() if k!='identity'} for row in records(active=False)])
 
     def disable(self):
@@ -227,11 +234,16 @@ class Engine:
             active = records()
             if any(t['identity'] != identity for t in active):
                 demo.fail('Для сверки нужен прежний ключ Demo', 409)
-            if demo.signed(demo.MODE, pair).get('dualSidePosition') is not False:
-                demo.fail('Нужен односторонний режим Binance Demo', 409)
-            snapshot = demo.account_data(pair)
-            if not active and (snapshot['positions'] or demo.num(snapshot['margin_orders'])):
-                demo.fail('Нужен отдельный свободный демосчёт', 409)
+            if not flatten:
+                if demo.signed(demo.MODE, pair).get('dualSidePosition') is not False:
+                    demo.fail('Нужен односторонний режим Binance Demo', 409)
+                snapshot = demo.account_data(pair)
+                if not active and (snapshot['positions'] or demo.num(snapshot['margin_orders'])):
+                    demo.fail('Нужен отдельный свободный демосчёт', 409)
+                risk = demo_risk.observe(snapshot, paper.now_ms())
+                if risk['halt']:
+                    demo.fail(risk['reason'] + '. Используйте закрытие позиций бота.', 409)
+            self.last_ok = 0
             self.checked = 0
             self.identity = identity
             self.started = paper.now_ms()
@@ -243,8 +255,12 @@ class Engine:
         pair = demo.credentials()
         if hashlib.sha256(pair[0].encode()).hexdigest() != self.identity:
             demo.fail('Ключ Demo изменился', 409)
-        account = paper.load()[1]
+        account = None if self.flatten else paper.load()[1]
         active = records()
+        if any(t['identity'] != self.identity for t in active):
+            demo.fail('Проверьте ключ и журнал Demo',409)
+        if self.flatten and active and demo.signed(demo.MODE, pair).get('dualSidePosition') is not False:
+            demo.fail('Проверьте режим счёта Demo перед закрытием',409)
         now = paper.now_ms()
         candidates = {}
         if not self.flatten and account.analysis_status == 'ready' and account.mode == 'running' and account.auto and not account.halt and not account.problem:
@@ -252,27 +268,44 @@ class Engine:
                 opened = opened_ms(position)
                 if self.started <= opened <= now < min(opened + 15*paper.MIN, position['expires']):
                     candidates[symbol] = position
-        if not active and not candidates:
+        if not active and not candidates and not self.recovering:
             if self.flatten:
                 self.disable()
             else:
                 self.message = 'Ожидание новых входов Paper Trading'
             return
         snapshot = demo.account_data(pair)
+        self.snapshot_at = paper.now_ms()
+        risk = None
+        if not self.flatten:
+            try:
+                risk = demo_risk.observe(snapshot, paper.now_ms())
+            except HTTPException:
+                if not active:
+                    raise
+                # Missing risk data must not block an exit.
+                self.flatten = True
+            if risk and risk['halt']:
+                self.flatten = True
         amounts = {p['symbol']:demo.num(p['amount']) for p in snapshot['positions']}
         errors = []
         for trade in active:
             symbol = trade['symbol']
             try:
-                reconcile(pair, trade, account.positions.get(symbol), amounts.get(symbol, D(0)), self.flatten)
+                reconcile(pair, trade, None if self.flatten else account.positions.get(symbol), amounts.get(symbol, D(0)), self.flatten)
             except Exception as exc:
                 errors.append(exc)
             candidates.pop(symbol, None)
         if errors:
             raise errors[0]
-        if self.flatten or len(active) >= 2 or not candidates:
+        if self.recovering:
+            self.recovering = False
+            self.message = 'Связь восстановлена. Сверка выхода' if self.flatten else 'Связь восстановлена. Входы со следующего цикла'
+            return
+        if self.flatten or len(active) >= 2 or not candidates or any(t['state'] != 'protected' for t in active):
             self.message = 'Сверка выхода' if self.flatten else 'Сверка позиций Demo'
             return
+        demo_risk.allow_entry(risk, len(active))
         if set(amounts) - {t['symbol'] for t in active} or demo.num(snapshot['margin_orders']):
             demo.fail('Найдены посторонние позиции или заявки', 409)
         if demo.num(snapshot['available']) < SLOT:
@@ -300,25 +333,42 @@ class Engine:
             return
         if latest.analysis_status != 'ready' or latest.mode != 'running' or not latest.auto or latest.halt or latest.problem or not same_position(trade, latest.positions.get(symbol)):
             return
+        if paper.now_ms() - risk['checked'] > 30000:
+            demo.fail('Снимок риска устарел. Требуется повторная сверка', 409)
         enter(pair, trade)
         self.message = 'Вход обработан. Проверяйте журнал Demo'
 
+    def tick(self):
+        with self.lock:
+            if not self.running or paper.now_ms() < self.retry_after:
+                return
+            try:
+                demo.require_on()
+                self.snapshot_at = 0
+                self.cycle()
+            except HTTPException as exc:
+                self.message = exc.detail
+                if exc.status_code in (429, 502, 503, 504):
+                    self.backoff(exc.status_code == 429)
+            except Exception as exc:
+                self.message = 'Ошибка сверки Demo: '+type(exc).__name__
+                log.error('Demo cycle failed (%s)', type(exc).__name__)
+                self.backoff(False)
+            else:
+                if self.snapshot_at:
+                    self.last_ok = self.snapshot_at
+                self.failures = self.retry_after = 0
+            self.checked = paper.now_ms()
+
+    def backoff(self, limited):
+        self.failures += 1
+        self.recovering = True
+        delay = 300 if limited else min(120, 15 * 2**min(self.failures-1, 3))
+        self.retry_after = paper.now_ms() + delay * 1000
+
     def monitor(self, stop):
         while not stop.wait(15):
-            with self.lock:
-                if not self.running or paper.now_ms() < self.retry_after:
-                    continue
-                try:
-                    demo.require_on()
-                    self.cycle()
-                except HTTPException as exc:
-                    self.message = exc.detail
-                    if exc.status_code == 429:
-                        self.retry_after = paper.now_ms() + 5 * paper.MIN
-                except Exception as exc:
-                    self.message = 'Ошибка сверки Demo: '+type(exc).__name__
-                    log.error('Demo cycle failed (%s)', type(exc).__name__)
-                self.checked = paper.now_ms()
+            self.tick()
 
 
 engine = Engine()

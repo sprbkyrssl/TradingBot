@@ -5,7 +5,7 @@
 @media(max-width:1030px){aside{display:none;width:222px;box-shadow:20px 0 50px #0009}aside.open{display:flex}.menu{display:block}main{margin:0}.split{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.spark{width:38%}header{padding:14px 0;min-height:60px;margin-bottom:14px}}
 @media(max-width:640px){main{padding:0 10px 18px}h1{font-size:20px}.two{grid-template-columns:1fr}.grid{gap:8px}.tile{padding:11px}.tile strong{font-size:18px}.spark{width:28%;height:21px;bottom:11px}.pair{font-size:13px;gap:5px}.coin{height:24px;width:24px;font-size:14px}canvas{height:252px}section{padding:13px}.tabs button{padding:6px 8px}header small{font-size:11px}.tile .mut{font-size:11px}td{font-size:13px}.grid .tile small{font-size:11px}.controls input{max-width:100%}form{grid-template-columns:1fr}#ohlc{font-size:11px}}
 .tabs button.on{background:#193935;color:var(--a)}.wrap td:last-child{white-space:normal;min-width:160px}.wrap td{text-align:left}.wrap th{text-align:left}.wrap table{table-layout:auto}.wrap td:last-child{max-width:320px}</style>
-<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.19.0</div></aside>
+<aside id="side"><div class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#56e2c4"/><path d="M7 23L14 15L19 20L28 10M21 10H28V17M8 28H28" stroke="#09242b" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><div>Quant <span>AI</span></div></div><nav id="nav"></nav><div class="foot"><span class="gold">◈ Реальные ордера выкл.</span><br>Binance USDⓈ-M · v0.20.0</div></aside>
 <main><header><div class="row"><button class="menu" aria-label="Меню" onclick="$('side').classList.toggle('open')">☰</button><h1 id="title"></h1></div><div class="row"><span class="pill" id="mode"></span><small id="stamp"></small><button id="refresh" onclick="refreshData()">Обновить</button></div></header><div id="alert"></div><div id="view"></div><footer>Binance Quant AI · Исследовательский режим. Реальные ордера не отправляются.</footer></main>
 <script>
 const D=BUNDLE_JSON;
@@ -168,11 +168,18 @@ function scanlist(){
  if(scope==='market')return !live?panel('Биржевые данные','<p>Нет полученного снимка.</p>'):panel('USDT · '+date(live.as_of_ms),'<div class="hist">'+table(['Пара','Последняя','Маркировка','Оборот, млн $','Ставка'],live.contracts.filter(x=>x.quote==='USDT'&&x.symbol.includes(query)).sort((a,b)=>b.quote_volume_24h-a.quote_volume_24h).map(r=>tr([esc(r.symbol),fmt(r.last,6),fmt(r.mark,6),fmt(r.quote_volume_24h/1e6),pct(r.last_funding_rate,4)])))+'</div>');
  return panel('Лидеры · '+D.scan.universe+' проверенных пар',ranking()+'<p>Нажмите на строку для технического анализа. Балл оценивает пригодность пары для анализа.</p>')+panel('Вне отбора','<div class="hist">'+table(['Пара','Причина','Первичный балл'],D.scan.excluded.filter(x=>x.symbol.includes(query)).map(r=>tr([esc(r.symbol),r.reason==='wide_spread'?'Широкий спред':'Ниже порога',fmt(r.screen_points)])))+'</div>')
 }
+function activityPanel(a){
+ if(!a)return '';
+ return panel('Paper Trading · последние 24 часа',
+ line('Анализ',esc(a.message))+line('Последняя обработка сигналов',a.last?date(a.last):'—')+
+ line('Расчётов обработано',a.batches)+line('Кандидатов на вход',a.candidates)+
+ line('Входы / отказы',a.entries+' / '+a.rejects))
+}
 function monitor(){
- return panel('Состояние терминала',line('Источник',online?'Локальный сервис':'Автономный файл')+line('API',system?(system.status==='ok'?'Доступен':'Проверьте процессы'):online?'Нет проверки':'Не подключён')+line('Фоновые задачи',system?system.workers+' / 3':'—')+line('Копия базы',system?.backup_ms?date(system.backup_ms):'Нет данных')+line('Реальная торговля','Отключена')+line('Последняя котировка API',live?date(live.as_of_ms):'Нет')+line('Ошибка обновления',esc(error||'Нет')))+(online?panel('Рабочие данные','<p>Доступны при запуске соответствующих модулей.</p>'+['scanner','ensemble/current','learning/current','docs'].map(x=>'<a class="link" target="_blank" href="/'+x+'">/'+x+' ↗</a>').join(' ')):'')
+ return activityPanel(system?.activity)+panel('Состояние терминала',line('Источник',online?'Локальный сервис':'Автономный файл')+line('API',system?(system.status==='ok'?'Доступен':'Проверьте процессы'):online?'Нет проверки':'Не подключён')+line('Фоновые задачи',system?system.workers+' / 3':'—')+line('Копия базы',system?.backup_ms?date(system.backup_ms):'Нет данных')+line('Реальная торговля','Отключена')+line('Последняя котировка API',live?date(live.as_of_ms):'Нет')+line('Ошибка обновления',esc(error||'Нет')))+(online?panel('Рабочие данные','<p>Доступны при запуске соответствующих модулей.</p>'+['scanner','ensemble/current','learning/current','docs'].map(x=>'<a class="link" target="_blank" href="/'+x+'">/'+x+' ↗</a>').join(' ')):'')
 }
 function save(){try{localStorage.quant12=JSON.stringify(prefs)}catch{}render()}
-function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.19.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. Анализ доступен без ключей. Ордера доступны только в Demo после отдельного запуска.</p>')}
+function settings(){return panel('Отображение',line('Часовой пояс',select({UTC:'UTC','Asia/Almaty':'Астана · UTC+5'},prefs.zone,'prefs.zone=this.value;save()'))+line('Обновление котировок',online?select({off:'Вручную',yes:'Каждые 60 с'},prefs.auto?'yes':'off',"prefs.auto=this.value==='yes';save()"):'Только в локальном сервисе')+'<p>Автообновление работает на вкладке котировок в сканере. Исторические отчёты остаются неизменными.</p>')+panel('Версия 0.20.0','<p>Сервис запускается по адресу http://127.0.0.1:8000. Анализ доступен без ключей. Ордера доступны только в Demo после отдельного запуска.</p>')}
 let paperState=null,paperError='',paperBusy=false;
 async function paperUpdate(cmd){
  if(!online||paperBusy)return;
@@ -195,7 +202,7 @@ function paperPage(){
  const buttons=button('scan','Только анализ')+button('analysis','Остановить анализ и входы')+(a.mode==='stopped'?'':(a.mode==='running'?button('pause','Пауза'):button('start','Запустить Paper Trading','primary'))+button('stop','Экстренная остановка','down'));
  const positions=Object.entries(a.positions);
  const warn=paperError||a.problem||a.halt||(positions.length&&Date.now()-a.cursor>180000?'Котировки отстают':'');
- return panel('Виртуальный счёт · старт 50 USDT','<p>Сначала выберите «Только анализ» и посмотрите рабочий расчёт. Paper Trading использует только виртуальные средства.</p><div class="row">'+buttons+'</div>'+line('Режим',modes[a.mode])+line('Автоанализ',a.auto?states[a.analysis_status]:'Выключен')+line('Последняя обработанная минута',a.cursor?date(a.cursor):'—')+'<button class="link" onclick="go(2);loadLocal()">Открыть рабочий расчёт ↗</button>')+
+ return activityPanel(a.activity)+panel('Виртуальный счёт · старт 50 USDT','<p>Сначала выберите «Только анализ» и посмотрите рабочий расчёт. Paper Trading использует только виртуальные средства.</p><div class="row">'+buttons+'</div>'+line('Режим',modes[a.mode])+line('Автоанализ',a.auto?states[a.analysis_status]:'Выключен')+line('Последняя обработанная минута',a.cursor?date(a.cursor):'—')+'<button class="link" onclick="go(2);loadLocal()">Открыть рабочий расчёт ↗</button>')+
  (warn?'<div class="notice">Проверьте состояние · '+esc(warn)+'</div>':'')+
  grid([card('Баланс',fmt(a.cash)),card('Капитал',fmt(a.equity),'USDT'),card('Открытый результат',fmt(a.equity-a.cash,4)),card('Позиций',positions.length+' / 2')])+
  panel('Открытые позиции',positions.length?table(['Пара','Сторона','Количество','Вход','Цена','Стоп','Цель','P&L'],positions.map(([s,p])=>tr([esc(s),pill(p.d===1?'LONG':'SHORT'),fmt(p.q,6),fmt(p.entry,5),fmt(p.mark,5),fmt(p.stop,5),fmt(p.target,5),fmt(p.unrealized,4)]))):'<p>Открытых позиций нет. При HOLD счёт остаётся свободным.</p>')+
@@ -276,6 +283,13 @@ function testnetPage(){
  '<div role="status" class="notice">'+esc(demoMessage||'Публичные проверки доступны без ключей. Лимит на одну проверку — 50 USDT.')+'</div>'+
  (a?panel('Автоторговля · только Demo',
  line('Режим',a.closing?'Закрытие позиций':a.running?'Включена':'Отключена')+
+ (a.risk?.checked?line('Риск оценён',date(a.risk.checked))+
+ line('Убыток за сутки UTC',fmt(a.risk.daily_loss)+' / '+fmt(a.risk.daily_limit)+' USDT')+
+ line('Просадка от максимума',fmt(a.risk.drawdown)+' / '+fmt(a.risk.drawdown_limit)+' USDT')+
+ (a.risk.halt?'<div class="notice">'+esc(a.risk.reason)+'</div>':''):'')+
+ line('Последняя успешная сверка Demo',a.last_ok?date(a.last_ok):'—')+
+ (a.recovering?line('Повтор после сбоя',date(a.retry_after)):'')+
+ (a.unresolved&&!a.running?'<div class="notice">Проверьте незавершённые сделки Demo · '+a.unresolved+'</div>':'')+
  line('Последняя проверка',a.checked?date(a.checked):'—')+line('Состояние',esc(a.message))+
  '<p>Отдельный демосчёт · односторонний режим · плечо 1–2×. До двух позиций по 25 USDT расчётного номинала. Только новые входы Paper Trading. После перезапуска проверьте позиции и защиту вручную.</p><div class="row controls">'+
  btn('status','Обновить статус')+(on&&!a.running?btn('execution/start','Запустить автоторговлю Demo','primary'):'')+
