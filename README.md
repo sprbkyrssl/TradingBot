@@ -1,4 +1,6 @@
-# Binance Quant AI 0.41.1
+# Binance Quant AI 0.50.0
+
+[Автономный тест рынка (Paper-only)](docs/autonomous50.md)
 
 [Импульсный тест · 30 минут Paper Trading на котировках Binance](docs/paper-hour.md)
 
