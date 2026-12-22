@@ -29,6 +29,7 @@ class Portfolio50:
         max_session_loss: float = 0.03,
         max_drawdown: float = 0.10,
         max_quote_age: float = 12.0,
+        career: bool = False,
     ) -> None:
         params = {
             "capital": capital,
@@ -42,8 +43,11 @@ class Portfolio50:
         }
         if not all(self._finite_number(v) for v in params.values()):
             raise ValueError("Non-finite portfolio parameters")
+        if type(career) is not bool:
+            raise ValueError("Invalid career flag")
         if not (
-            0 < capital <= 50
+            0 < capital <= (1e9 if career else 50)
+            and (not career or max_notional <= 25)
             and 0 < max_notional <= capital
             and 0 <= fee_rate < 0.05
             and 0 <= slippage < 0.05
@@ -53,6 +57,8 @@ class Portfolio50:
             and 0 < max_quote_age <= 12
         ):
             raise ValueError("Portfolio parameters outside conservative paper limits")
+        if career:
+            params["career"] = True
         self.params = params
         self.initial = float(capital)
         self.balance = float(capital)
@@ -64,6 +70,7 @@ class Portfolio50:
         self.trades = 0
         self.position: dict[str, Any] | None = None
         self.halted = False
+        self.lifetime_halted = False
         self.last_reason = "ready"
 
     @staticmethod
@@ -94,8 +101,11 @@ class Portfolio50:
         self.equity = equity
         self.peak_equity = max(self.peak_equity, equity)
         self.drawdown = max(self.drawdown, self.peak_equity - equity)
+        if self.params.get("career") and self.peak_equity - equity >= self.peak_equity * self.params["max_drawdown"]:
+            self.lifetime_halted = True
         if (
-            self.initial - equity >= self.initial * self.params["max_session_loss"]
+            self.lifetime_halted or
+            self.initial - equity >= min(50, self.initial) * self.params["max_session_loss"]
             or self.peak_equity - equity >= self.peak_equity * self.params["max_drawdown"]
         ):
             self.halted = True
@@ -152,7 +162,7 @@ class Portfolio50:
         estimated_unit_loss = direction * (entry - estimated_exit) + fee_rate * (
             entry + estimated_exit
         )
-        risk_budget = min(self.initial, self.balance) * self.params["risk_pct"]
+        risk_budget = min(50, self.initial, self.balance) * self.params["risk_pct"]
         if not (
             self.balance > 0
             and math.isfinite(entry)
@@ -176,7 +186,7 @@ class Portfolio50:
         mark_price = self._fill(-direction, bid, ask)
         mark_equity = self.balance - entry_fee + direction * (mark_price - entry) * qty - mark_price * qty * fee_rate
         if not math.isfinite(mark_equity) or (
-            self.initial - mark_equity >= self.initial * self.params["max_session_loss"]
+            self.initial - mark_equity >= min(50, self.initial) * self.params["max_session_loss"]
             or self.peak_equity - mark_equity >= self.peak_equity * self.params["max_drawdown"]
         ):
             self.last_reason = "insufficient_risk_budget"
@@ -207,6 +217,8 @@ class Portfolio50:
             "estimated_stop_loss": qty * estimated_unit_loss,
             "mark_price": mark_price,
             "open_net": mark_equity - (self.balance + entry_fee),
+            "best_net": mark_equity - (self.balance + entry_fee),
+            "worst_net": mark_equity - (self.balance + entry_fee),
         }
         self._update_equity(mark_equity)
         self.last_reason = "entry"
@@ -271,6 +283,8 @@ class Portfolio50:
             mark_price=exit_price,
             open_net=net,
             best_move=max(p["best_move"], move),
+            best_net=max(p.get("best_net", p["open_net"]), net),
+            worst_net=min(p.get("worst_net", p["open_net"]), net),
         )
         # Unlike tracking the raw mid-price move, executable liquidation P&L
         # incorporates the entry fill, bid/ask spread at exit, adverse
@@ -324,6 +338,9 @@ class Portfolio50:
             "trail_peak_net": p["trail_peak_net"],
             "trail_arm_buffer": p["trail_arm_buffer"],
             "trail_pullback": p["trail_pct"] * p["notional"],
+            "best_net": p.get("best_net"),
+            "worst_net": p.get("worst_net"),
+            "entry_regime": p.get("entry_regime"),
             "balance": self.balance,
             "equity": self.equity,
             "reason": reason,
@@ -346,6 +363,7 @@ class Portfolio50:
             "trades": self.trades,
             "position": copy.deepcopy(self.position),
             "halted": self.halted,
+            **({"lifetime_halted": self.lifetime_halted} if self.params.get("career") else {}),
             "last_reason": self.last_reason,
         }
 
@@ -374,6 +392,9 @@ class Portfolio50:
             raise ValueError("Inconsistent portfolio snapshot")
         engine.trades = snapshot["trades"]
         engine.halted = snapshot["halted"]
+        if type(snapshot.get("lifetime_halted", False)) is not bool or (snapshot.get("lifetime_halted") and not engine.params.get("career")):
+            raise ValueError("Invalid lifetime halt")
+        engine.lifetime_halted = snapshot.get("lifetime_halted", False)
         engine.last_reason = snapshot["last_reason"]
         p = copy.deepcopy(snapshot["position"])
         if p is not None:
@@ -440,6 +461,14 @@ class Portfolio50:
                 or (not p["trail_armed"] and p["trail_peak_net"] is not None)
             ):
                 raise ValueError("Inconsistent trailing snapshot")
+        if p is not None:
+            for key in ("best_net", "worst_net"):
+                if key not in p:
+                    p[key] = p["open_net"]
+                elif not cls._finite_number(p[key]):
+                    raise ValueError("Invalid net excursion")
+            if p["worst_net"] > p["open_net"] or p["best_net"] < p["open_net"]:
+                raise ValueError("Inconsistent net excursion")
         engine.position = p
         if p is None and not math.isclose(engine.balance, engine.equity, rel_tol=1e-9, abs_tol=1e-9):
             raise ValueError("Unbalanced closed account")

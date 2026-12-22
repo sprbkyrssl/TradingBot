@@ -1,4 +1,6 @@
-# Binance Quant AI 0.50.1
+# Binance Quant AI 0.55.0
+
+[Объединённое обновление v0.55.0: карьера, запись, режимы и самооценка](docs/autonomous55.md)
 
 [Обновление торговых решений v0.50.1](docs/autonomous501.md)
 

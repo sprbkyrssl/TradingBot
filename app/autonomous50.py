@@ -16,6 +16,9 @@ from .market50 import MarketFeed, discover_symbols
 from .portfolio50 import Portfolio50
 from .strategies50 import evaluate
 from .analytics50 import analyze_trades
+from .career55 import career_seed, career_summary, CareerBlocked
+from .policy55 import classify_regime, apply_policy, evaluate_history
+from .record55 import Recorder, RecordingError, list_recordings, compare
 
 router = APIRouter(prefix="/autonomous")
 log = logging.getLogger(__name__)
@@ -49,21 +52,29 @@ def save(state, event=None):
                    (state["id"], json.dumps(state, allow_nan=False)))
 
 
-def new_state(minutes, now):
+def new_state(minutes, now, *, mode="experiment", adaptive_enabled=False, evidence=None):
     return dict(id=int(now*1000), started=now, deadline=now+minutes*60,
                 status="starting", minutes=minutes, close_requested=False, feed={},
                 universe=0, received=0, evaluated=0, fresh=0, reasons={}, ranks=[],
                 events=[], event_count=0, portfolio=Portfolio50().snapshot(), last_quote=None,
                 last_position_quote=None, entry_disabled=False, paper_only=True,
-                engine_version="0.50.1", pending=None, last_execution_observed=None,
+                engine_version="0.55.0", mode=mode, adaptive_enabled=adaptive_enabled,
+                policy_mode="adaptive" if adaptive_enabled else "baseline",
+                evidence=evidence or {}, regime_counts={},
+                pending=None, last_execution_observed=None,
                 last_exit_quote=None, policy=dict(stress_multiplier=STRESS_MULTIPLIER,
                     target_move=TARGET_MOVE, pending_ttl=PENDING_TTL, entry_max_age=ENTRY_MAX_AGE))
 
 
 class Session:
-    def __init__(self, state, clock=time.time):
+    def __init__(self, state, clock=time.time, *, persist=None, stop_event=None, replay=False):
         self.state = state
         self.clock = clock
+        self.persist = persist or save
+        self.stop_event = STOP if stop_event is None else stop_event
+        self.replay = replay
+        self.regimes = {}
+        self.regime_counts = Counter(state.get("regime_counts", {}))
         self.portfolio = Portfolio50.restore(state["portfolio"])
         self.history = {}
         self.quotes = {}
@@ -78,7 +89,8 @@ class Session:
     def checkpoint(self, event=None):
         self.state["portfolio"] = self.portfolio.snapshot()
         self.state["reasons"] = dict(self.reasons)
-        save(self.state, event)
+        self.state["regime_counts"] = dict(self.regime_counts)
+        self.persist(self.state, event)
         self.last_save = self.clock()
 
     def event(self, event):
@@ -99,6 +111,11 @@ class Session:
                      fee=self.portfolio.params["fee_rate"],
                      slippage=self.portfolio.params["slippage"],
                      stress_multiplier=STRESS_MULTIPLIER, target_move=TARGET_MOVE)
+        regime = classify_regime(h, now, sample_period=5.0)
+        self.regimes[q.symbol] = regime
+        self.regime_counts[regime.name] += 1
+        if self.state.get("adaptive_enabled"):
+            d = apply_policy(d, regime, self.state.get("evidence"))
         self.decisions[q.symbol] = (q.event_ms, d)
         self.state["evaluated"] += 1
         self.reasons[d.reason] += 1
@@ -147,7 +164,7 @@ class Session:
             return
         fill_now = self.clock()
         if (fill_now < now or fill_now > pending["expires_at"] or
-                fill_now >= self.state["deadline"] or STOP.is_set() or
+                fill_now >= self.state["deadline"] or self.stop_event.is_set() or
                 self.state["close_requested"] or not self.entry_ok(q, d, fill_now)):
             self.clear_pending("confirmation_rejected")
             return
@@ -157,7 +174,9 @@ class Session:
         if e:
             self.state["last_position_quote"] = ts
             self.state["last_execution_observed"] = fill_now
-            e.update(quote_time=ts, observed_at=fill_now, decision_at=pending["decision_at"],
+            regime = getattr(self.regimes.get(q.symbol), "name", "unknown")
+            self.portfolio.position["entry_regime"] = regime
+            e.update(entry_regime=regime, quote_time=ts, observed_at=fill_now, decision_at=pending["decision_at"],
                      signal_quote_time=pending["signal_quote_time"],
                      heuristic_score=d.score, modeled_cost=d.cost,
                      stressed_cost=d.stressed_cost)
@@ -165,11 +184,11 @@ class Session:
         else:
             self.reasons[str(self.portfolio.last_reason)] += 1
 
-    def quote(self, q):
+    def quote(self, q, observed_at=None):
         with LOCK:
             if self.state.get("shutdown") or self.state["status"] == "done":
                 return
-            now = self.clock()
+            now = self.clock() if observed_at is None else observed_at
             ts = q.event_ms/1000
             if not 0 <= now-ts <= MAX_AGE:
                 self.reasons["stale_quote"] += 1
@@ -184,7 +203,7 @@ class Session:
             h = self.history.setdefault(q.symbol, deque(maxlen=150))
             if not h or ts-h[-1][0] >= 3:
                 h.append((ts, float(q.bid), float(q.ask)))
-            closing_only = (self.state.get("shutdown") or self.state["close_requested"] or STOP.is_set()
+            closing_only = (self.state.get("shutdown") or self.state["close_requested"] or self.stop_event.is_set()
                             or now >= self.state["deadline"])
             if closing_only:
                 self.clear_pending("pending_cancelled")
@@ -211,8 +230,9 @@ class Session:
                     self.reasons["position_quote_order"] += 1
             if closing_only and not self.portfolio.position:
                 self.state["status"] = "done"
+                self.state["finished_at"] = now
                 self.checkpoint()
-                STOP.set()
+                self.stop_event.set()
                 return
             if not position and not closing_only and not self.portfolio.halted:
                 self.execute_pending(q, now)
@@ -236,7 +256,8 @@ class Session:
         self.state["fresh"] = fresh
         self.state["ranks"] = [dict(symbol=s, side=d.side, strategy=d.strategy,
                                    score=d.score, cost=d.cost, stressed_cost=d.stressed_cost,
-                                   gross_move=d.gross_move, reason=d.reason)
+                                   gross_move=d.gross_move, reason=d.reason,
+                                   regime=getattr(self.regimes.get(s), "name", "unknown"))
                                for _, s, d, _ in ranked[:10]]
         if self.pending and now > self.pending["expires_at"]:
             self.clear_pending("pending_expired")
@@ -250,7 +271,7 @@ class Session:
         for _, symbol, d, q in ranked:
             decision_now = self.clock()
             if (decision_now < now or decision_now >= self.state["deadline"] or
-                    STOP.is_set() or self.state["close_requested"]):
+                    self.stop_event.is_set() or self.state["close_requested"]):
                 return
             if not self.entry_ok(q, d, decision_now):
                 continue
@@ -262,7 +283,7 @@ class Session:
             self.reasons["pending_selected"] += 1
             break
 
-    def feed_status(self, info):
+    def feed_status(self, info, observed_at=None):
         with LOCK:
             old = self.state["feed"].get("state")
             self.state["feed"] = dict(info)
@@ -272,6 +293,7 @@ class Session:
                 self.history.clear()
                 self.quotes.clear()
                 self.decisions.clear()
+                self.regimes.clear()
                 self.clear_pending("pending_disconnected")
                 self.state["fresh"] = 0
                 self.state["ranks"] = []
@@ -280,7 +302,9 @@ class Session:
 
 
 def run(state):
+    global RECORDER
     session = Session(state)
+    recorder = None
     try:
         symbols = discover_symbols()
         with LOCK:
@@ -289,8 +313,36 @@ def run(state):
             if position and position["symbol"] not in symbols:
                 raise RuntimeError("position_not_in_universe")
             state["universe"] = len(symbols)
+            if state.get("record_market") and not state["close_requested"]:
+                try:
+                    recorder = Recorder(state)
+                    RECORDER = recorder
+                    state["recording"] = recorder.summary()
+                except (OSError, ValueError, RuntimeError, RecordingError):
+                    recorder = None
+                    state["recording"] = {"status": "unavailable"}
             state["status"] = "closing" if state["close_requested"] else "running"
             session.checkpoint()
+        recording_failed = False
+        def recording_call(method, *args):
+            nonlocal recording_failed
+            if recorder is not None and not recording_failed:
+                try:
+                    getattr(recorder, method)(*args)
+                except Exception:
+                    log.exception("Market recording failed")
+                    recording_failed = True
+                    state["recording"] = {"status": "failed"}
+        def on_quote(q):
+            with LOCK:
+                now = time.time()
+                recording_call("quote", q, now)
+                session.quote(q, observed_at=now)
+        def on_feed(info):
+            with LOCK:
+                now = time.time()
+                recording_call("feed", info, now)
+                session.feed_status(info, observed_at=now)
         # Watchdog makes expiry/stop effective even when no quotes arrive.
         feed_stop = threading.Event()
         def watchdog():
@@ -300,10 +352,13 @@ def run(state):
                         feed_stop.set()
                         return
                     if STOP.is_set() or time.time() >= state["deadline"]:
+                        if recorder and not state["close_requested"]:
+                            recording_call("stop", time.time())
                         state["close_requested"] = True
                         session.clear_pending("pending_cancelled")
                         if not session.portfolio.position:
                             state["status"] = "done"
+                            state["finished_at"] = time.time()
                             session.checkpoint()
                             feed_stop.set()
                         elif state["status"] != "closing":
@@ -312,7 +367,7 @@ def run(state):
         watcher = threading.Thread(target=watchdog, daemon=True)
         watcher.start()
         try:
-            MarketFeed(symbols, feed_stop, session.quote, session.feed_status).run()
+            MarketFeed(symbols, feed_stop, on_quote, on_feed).run()
         finally:
             feed_stop.set()
             watcher.join(2)
@@ -326,14 +381,29 @@ def run(state):
             state["status"] = "error"
             state["error"] = type(exc).__name__
             session.checkpoint()
+    finally:
+        with LOCK:
+            if recorder:
+                try:
+                    recorder.finish(state["status"], time.time())
+                    state["recording"] = recorder.summary()
+                except Exception:
+                    log.exception("Market recording finalization failed")
+                    state["recording"] = {"status": "failed"}
+                session.checkpoint()
+            RECORDER = None
 
 
 CURRENT = None
+RECORDER = None
 
 
 def shutdown():
     with LOCK:
         if CURRENT and WORKER and WORKER.is_alive():
+            if RECORDER:
+                try: RECORDER.stop(time.time())
+                except Exception: log.exception("Recording stop marker failed")
             CURRENT["shutdown"] = True
             CURRENT["close_requested"] = True
             STOP.set()
@@ -353,12 +423,15 @@ def status():
         if state and state["status"] in ACTIVE and not (WORKER and WORKER.is_alive()):
             state["status"] = "interrupted"
             state["pending"] = None
+            save(state)
         if state:
             state["position_quote_stale"] = (state.get("feed",{}).get("state") not in {"connected","streaming"}
                                              or not (WORKER and WORKER.is_alive())
                                              or state.get("last_position_quote") is None
                                              or time.time()-state["last_position_quote"] > MAX_AGE)
             state["worker_alive"] = bool(WORKER and WORKER.is_alive())
+            if RECORDER and state["worker_alive"]:
+                state["recording"] = RECORDER.summary()
         return state
 
 
@@ -398,8 +471,72 @@ def export():
         return JSONResponse(state, headers={"Content-Disposition": "attachment; filename=autonomous50-report.json"})
 
 
+def research_evidence(as_of):
+    """Use bounded full journals from earlier completed baseline experiments."""
+    runs = []
+    with closing(connect()) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous50_runs'").fetchone():
+            return evaluate_history([], as_of=as_of)
+        has_events = db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous50_events'").fetchone()
+        if not has_events:
+            return evaluate_history([], as_of=as_of)
+        for (payload,) in db.execute("SELECT payload FROM autonomous50_runs ORDER BY id DESC LIMIT 40"):
+            state = json.loads(payload)
+            if (state.get("mode") != "experiment" or state.get("policy_mode") != "baseline"
+                    or state.get("status") != "done" or not 0 <= state.get("event_count", -1) <= 5000):
+                continue
+            state["events"] = [json.loads(row[0]) for row in db.execute(
+                "SELECT payload FROM autonomous50_events WHERE run_id=? ORDER BY seq LIMIT 5001", (state["id"],))]
+            runs.append(state)
+    return evaluate_history(runs, as_of=as_of)
+
+
+@router.get("/career")
+def career():
+    with LOCK:
+        status()  # reconcile interrupted state after process restart
+        try:
+            return career_summary()
+        except CareerBlocked as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/research")
+def research():
+    with LOCK:
+        return research_evidence(time.time())
+
+
+@router.get("/recordings")
+def recordings():
+    return list_recordings()
+
+
+# At most one bounded replay at a time, with no network or writes to the live journal.
+REPLAY_LOCK = threading.Lock()
+
+
+@router.post("/replay/{record_id}")
+def replay_market(record_id: int, x_autonomous: str=Header(default="")):
+    if x_autonomous != "paper-only":
+        raise HTTPException(400, "Paper-only confirmation required")
+    if not REPLAY_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "Replay already running")
+    try:
+        with LOCK:
+            if WORKER and WORKER.is_alive():
+                raise HTTPException(409, "Stop the live paper session before replay")
+        return compare(record_id)
+    except RecordingError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    finally:
+        REPLAY_LOCK.release()
+
+
 @router.post("/control")
 def control(action: Literal["start", "stop", "recover"], minutes: int=30,
+            mode: Literal["experiment", "career"]="experiment", adaptive: bool=False,
+            record_market: bool=True,
             x_autonomous: str=Header(default="")):
     global WORKER, CURRENT
     if minutes not in (30, 60, 180, 1440):
@@ -411,11 +548,16 @@ def control(action: Literal["start", "stop", "recover"], minutes: int=30,
         if action == "stop":
             STOP.set()
             if CURRENT and WORKER and WORKER.is_alive():
+                if RECORDER and not CURRENT["close_requested"]:
+                    try: RECORDER.stop(time.time())
+                    except Exception: log.exception("Recording stop marker failed")
                 CURRENT["close_requested"] = True
                 save(CURRENT)
             return status()
         if WORKER and WORKER.is_alive():
             raise HTTPException(409, "Session active")
+        if REPLAY_LOCK.locked():
+            raise HTTPException(409, "Replay active")
         if action == "recover":
             if not previous or not previous["portfolio"].get("position"):
                 raise HTTPException(409, "No unresolved position")
@@ -424,7 +566,24 @@ def control(action: Literal["start", "stop", "recover"], minutes: int=30,
         else:
             if previous and previous["portfolio"].get("position"):
                 raise HTTPException(409, "Recover existing position first")
-            state = new_state(minutes, time.time())
+            if previous and previous.get("status") in ACTIVE:
+                previous.update(status="interrupted", pending=None)
+                save(previous)
+            now = time.time()
+            evidence = research_evidence(now) if adaptive else {}
+            state = new_state(minutes, now, mode=mode, adaptive_enabled=adaptive, evidence=evidence)
+            if previous and state["id"] <= previous["id"]:
+                raise HTTPException(409, "Clock must advance before starting another session")
+            if mode == "career":
+                try:
+                    seed = career_seed()
+                    portfolio = Portfolio50(capital=seed["capital"], max_notional=seed["max_notional"], career=True)
+                    portfolio.peak_equity = seed["peak_equity"]
+                    portfolio.drawdown = seed.get("drawdown", 0.0)
+                    state["portfolio"] = portfolio.snapshot()
+                except CareerBlocked as exc:
+                    raise HTTPException(409, str(exc)) from exc
+            state["record_market"] = record_market
         STOP.clear()
         CURRENT = state
         save(state)
