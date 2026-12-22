@@ -1,4 +1,4 @@
-# Binance Quant AI 0.40.0
+# Binance Quant AI 0.41.0
 
 [Часовой тест Paper Trading на котировках Binance](docs/paper-hour.md)
 

@@ -1,4 +1,4 @@
-# Binance Quant AI · 0.40.0 · 22 декабря 2026
+# Binance Quant AI · 0.41.0 · 22 декабря 2026
 
 [Адаптивные входы Paper и Binance Demo](docs/demo40.md) · выбор источника, сроки и проверка исполнения.
 

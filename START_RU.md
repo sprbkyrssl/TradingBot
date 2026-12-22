@@ -1,4 +1,4 @@
-# Binance Quant AI 0.40.0 • Первое знакомство на Ubuntu
+# Binance Quant AI 0.41.0 • Первое знакомство на Ubuntu
 
 [Адаптивные входы Paper и Binance Demo](docs/demo40.md) · выбор источника, сроки и проверка исполнения.
 

@@ -22,7 +22,7 @@ from .scanner import router as scanner_router
 from .history import router as history_router
 
 from contextlib import asynccontextmanager
-from . import paper, execution
+from . import paper, execution, hour
 
 
 @asynccontextmanager
@@ -36,13 +36,15 @@ async def lifespan(app):
     try:
         yield
     finally:
+        hour.cancel()
         stop.set()
         for thread in workers:
             thread.join(timeout=2)
 
 logging.basicConfig(level=os.getenv("BQA_LOG_LEVEL", "INFO").upper())
 log = logging.getLogger("bqa")
-app = FastAPI(title="Binance Quant AI · Public data", version="0.40.0",lifespan=lifespan)
+app = FastAPI(title="Binance Quant AI · Public data", version="0.41.0",lifespan=lifespan)
+app.include_router(hour.router)
 app.include_router(paper.router)
 app.include_router(testnet_router)
 app.include_router(router)

@@ -34,7 +34,7 @@ def fill(side, bid, ask):
     return ask*(1+SLIPPAGE) if side==1 else bid*(1-SLIPPAGE)
 
 
-def run(client, symbol, minutes, clock=time.monotonic, wait=time.sleep, quote=prices):
+def run(client, symbol, minutes, clock=time.monotonic, wait=time.sleep, quote=prices, notify=None):
     duration = minutes*60
     start = clock()
     balance = D(50)
@@ -42,26 +42,37 @@ def run(client, symbol, minutes, clock=time.monotonic, wait=time.sleep, quote=pr
     trades = 0
     for i in range(60//minutes+1):
         wait(max(0,start+i*duration-clock()))
+        if clock()-start-i*duration>30:
+            raise ValueError('Пропущен интервал')
         previous,last,bid,ask = quote(client,symbol,minutes,int(time.time()*1000))
         stamp = datetime.now(timezone.utc).astimezone().isoformat(timespec='seconds')
+        event = dict(time=stamp, previous=str(previous), close=str(last), bid=str(bid), ask=str(ask))
         if position:
             side, entry, quantity = position
             exit_price = fill(-side,bid,ask)
             net = quantity*(side*(exit_price-entry)-FEE*(entry+exit_price))
+            event.update(exit=str(exit_price), net=str(net), fee=str(quantity*(entry+exit_price)*FEE))
             balance += net
             trades += 1
             print(f'{stamp} Выход {exit_price:.6f} | результат {net:+.4f} USDT',flush=True)
             position = None
-        if i == 60//minutes or clock()>=start+3600:
+        event.update(balance=str(balance), trades=trades)
+        if i == 60//minutes or clock()>=start+3600 or balance<=0:
+            if notify:
+                notify(dict(event,side='END'))
             break
         if last!=previous:
             side = 1 if last>previous else -1
             entry = fill(side,bid,ask)
             quantity = min(D(25),balance)/entry
             position = side,entry,quantity
+            event.update(side='LONG' if side==1 else 'SHORT', entry=str(entry), qty=str(quantity))
             print(f'{stamp} {"LONG" if side==1 else "SHORT"} {entry:.6f}',flush=True)
         else:
+            event['side']='HOLD'
             print(f'{stamp} HOLD',flush=True)
+        if notify:
+            notify(event)
     return balance,trades
 
 
