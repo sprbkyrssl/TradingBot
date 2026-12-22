@@ -56,7 +56,7 @@ class Bar(Strict):
 class Signal(Strict):
     symbol: Name
     side: Literal['LONG','SHORT','HOLD']
-    hours: Literal[4,24,168,720]=4
+    hours: Literal[4,12,24,168,720]=4
 
 
 class Tick(Strict):

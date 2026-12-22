@@ -119,6 +119,7 @@ def main():
         publish(result)
         try:
             report = research(scan,symbols,end,Path(tmp))
+            report['completed_ms'] = int(time.time()*1000)
             result['research21'] = report
             try:
                 from app.journal30 import record

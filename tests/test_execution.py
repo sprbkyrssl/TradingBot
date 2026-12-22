@@ -251,3 +251,44 @@ class Execution(unittest.TestCase):
         self.assertIsNone(risk.observe(dict(margin_balance='98'),risk.DAY)['halt'])
         self.assertEqual(risk.observe(dict(margin_balance='95'),risk.DAY+1)['halt'],'drawdown')
         self.assertEqual(risk.observe(dict(margin_balance='105'),2*risk.DAY)['halt'],'drawdown')
+
+    def test_adaptive_demo_cycle(self):
+        from collections import deque
+        from app.risk import Bar
+        from app.paper import STEP, MIN, Paper, paper_report
+        at = 100000*STEP+5*MIN
+        self.enterContext(patch.object(ex.paper,'now_ms',return_value=at))
+        account = Paper()
+        account.control('adaptive',at-2*MIN)
+        account.analysis_status='ready'
+        ex.paper.load.return_value=(0,account)
+        self.engine.start()
+        symbol = 'ETHUSDT'
+        plan = dict(side='SHORT',p_up=.43,threshold=.55,examples=30)
+        raw = dict(trading=False,as_of_ms=at-5*MIN,generated_ms=at-MIN,hours={})
+        self.assertIsNone(paper_report(account,raw))
+        raw['research21'] = dict(completed_ms=at,technical22={symbol:dict(study30=dict(plan=plan))})
+        history = deque([Bar(open=10,high='10.05',low='9.95',close=10)]*43,maxlen=43)
+        report = paper_report(account,raw)
+        account.admit(report,{symbol:D(10)},{symbol:history},at)
+        self.assertEqual(account.positions[symbol]['expires'],at+12*3600000)
+        self.assertEqual(Paper.decode(account.encode()).source,'adaptive')
+        self.engine.cycle()
+        self.engine.cycle()
+        self.assertEqual([x['type'] for x in self.posts],['LIMIT','STOP_MARKET','TAKE_PROFIT_MARKET'])
+        self.assertEqual(self.posts[0]['side'],'SELL')
+        account.cursor=at+12*3600000-MIN
+        account.minute(account.cursor,{symbol:history[-1]})
+        self.assertFalse(account.positions)
+        self.engine.cycle()
+        self.assertEqual(self.posts[-1]['side'],'BUY')
+        self.assertEqual(self.posts[-1]['reduceOnly'],'true')
+        self.engine.cycle()
+        self.assertFalse(ex.records())
+
+    def test_source_lock(self):
+        self.engine.start()
+        self.signal()
+        self.paper.positions['ETHUSDT']['source']='adaptive'
+        self.engine.cycle()
+        self.assertFalse(self.posts)

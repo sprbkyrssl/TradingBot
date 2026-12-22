@@ -191,13 +191,14 @@ class Engine:
         self.message = 'Автоисполнение отключено'
         self.checked = 0
         self.turn = 0
+        self.source = 'ensemble'
         self.retry_after = 0
         self.failures = 0
         self.last_ok = 0
         self.recovering = False
 
     def status(self):
-        return dict(running=self.running, closing=self.flatten, message=self.message,
+        return dict(source=self.source,running=self.running, closing=self.flatten, message=self.message,
                     risk=demo_risk.status(), last_ok=self.last_ok, failures=self.failures,
                     recovering=self.recovering, retry_after=self.retry_after,
                     unresolved=len(records()),
@@ -227,6 +228,7 @@ class Engine:
                     return
             if not flatten:
                 account = paper.load()[1]
+                self.source = getattr(account, "source", "ensemble")
                 if account.mode != 'running' or not account.auto or account.halt:
                     demo.fail('Сначала запустите Paper Trading', 409)
             pair = demo.credentials()
@@ -266,13 +268,19 @@ class Engine:
         if not self.flatten and account.analysis_status == 'ready' and account.mode == 'running' and account.auto and not account.halt and not account.problem:
             for symbol, position in account.positions.items():
                 opened = opened_ms(position)
+                if position.get('source','ensemble') != self.source:
+                    self.message = 'Источник Paper изменён. Перезапустите Demo после сверки'
+                    continue
                 if self.started <= opened <= now < min(opened + 15*paper.MIN, position['expires']):
                     candidates[symbol] = position
         if not active and not candidates and not self.recovering:
             if self.flatten:
                 self.disable()
             else:
-                self.message = 'Ожидание новых входов Paper Trading'
+                if getattr(account,'source','ensemble') != self.source:
+                    self.message = 'Источник Paper изменён. Перезапустите Demo после сверки'
+                else:
+                    self.message = 'Ожидание новых входов Paper Trading'
             return
         snapshot = demo.account_data(pair)
         self.snapshot_at = paper.now_ms()
@@ -327,9 +335,12 @@ class Engine:
         if exchange(pair, 'GET', OPEN, symbol=symbol):
             demo.fail('На паре уже есть условные ордера', 409)
         trade = plan(symbol, position)
+        trade['source'] = self.source
         trade['identity'] = self.identity
         latest = paper.load()[1]
         if paper.now_ms() >= min(trade['expires'], trade['opened'] + 15*paper.MIN):
+            return
+        if getattr(latest,'source','ensemble') != self.source:
             return
         if latest.analysis_status != 'ready' or latest.mode != 'running' or not latest.auto or latest.halt or latest.problem or not same_position(trade, latest.positions.get(symbol)):
             return

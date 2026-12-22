@@ -35,6 +35,7 @@ class Paper(Account):
         super().__init__(Rules())
         self.mode='analysis'
         self.auto=False
+        self.source='ensemble'
         self.started=0
         self.processed=0
         self.cursor=0
@@ -68,7 +69,11 @@ class Paper(Account):
             if self.mode!='stopped':
                 self.mode='analysis'
             self.auto=True
-        elif cmd=='start':
+        elif cmd in ('start','adaptive'):
+            source = 'adaptive' if cmd=='adaptive' else 'ensemble'
+            if source != self.source and (self.positions or self.mode=='running'):
+                raise HTTPException(409,'Pause and wait for all positions to close')
+            self.source = source
             if self.mode=='stopped' or self.halt in ('drawdown','kill'):
                 raise HTTPException(409,'Account locked')
             if self.mode!='running':
@@ -103,7 +108,7 @@ class Paper(Account):
         seen=set()
         holds = {}
         total = 0
-        for h in ('4','24','168','720'):
+        for h in (('12',) if self.source=='adaptive' else ('4','24','168','720')):
             for s,r in report['hours'].get(h,{}).items():
                 total += 1
                 if r['decision']=='HOLD':
@@ -122,10 +127,11 @@ class Paper(Account):
                 if reason:
                     self.events.append(dict(event='reject',symbol=s,ms=at,reason=reason))
                 else:
+                    self.positions[s]['source']=self.source
                     self.positions[s]['hours']=int(h)
                     self.events[-1]['hours']=int(h)
         self.guard(self.marks)
-        self.events.append(dict(event='batch',ms=at,candidates=len(seen),
+        self.events.append(dict(event='batch',source=self.source,ms=at,candidates=len(seen),
                                 evaluated=total,holds=holds,missing=len(report.get('missing',{}))))
 
     def minute(self,start,bars):
@@ -167,7 +173,7 @@ class Paper(Account):
             self.mode='stopped'
 
     def summary(self):
-        return dict(trading=False,mode=self.mode,auto=self.auto,analysis_status=self.analysis_status,
+        return dict(trading=False,source=self.source,mode=self.mode,auto=self.auto,analysis_status=self.analysis_status,
                     cash=str(self.cash),equity=str(self.equity(self.marks)),fees=str(self.fees),
                     funding=str(self.funding),slippage=str(self.slippage),drawdown=str(self.max_dd),
                     checked=self.checked,cursor=self.cursor,processed=self.processed,halt=self.halt,
@@ -278,6 +284,37 @@ def advance(a,report,fetch,now):
     a.marks={s:a.marks[s] for s in a.positions}
 
 
+def paper_report(account, report):
+    if not report or account.source != 'adaptive' or account.mode != 'running':
+        return report
+    research = report.get('research21') or {}
+    completed = research.get('completed_ms')
+    anchor = report['as_of_ms']
+    if (research.get('error') or report.get('trading') is not False
+            or not isinstance(completed,int)
+            or not max(anchor,account.started) <= report['generated_ms'] <= completed < anchor+STEP):
+        return None
+    decisions = {}
+    for symbol,row in research.get('technical22',{}).items():
+        plan = row.get('study30',{}).get('plan',{})
+        side = plan.get('side')
+        if side not in ('LONG','SHORT','HOLD'):
+            continue
+        if side != 'HOLD':
+            p = plan.get('p_up')
+            threshold = plan.get('threshold')
+            if (not isinstance(p,(float,int)) or not 0<=p<=1
+                    or threshold not in (.52,.55,.58) or plan.get('examples',0)<20
+                    or (p if side=='LONG' else 1-p)<threshold):
+                continue
+        decisions[symbol] = dict(as_of_ms=anchor, decision=side,
+                                 reasons=[plan.get('reason','HOLD')])
+    if not decisions:
+        return None
+    return dict(trading=False,as_of_ms=anchor,generated_ms=completed,
+                hours={'12':decisions},missing=research.get('missing',{}))
+
+
 def read_report():
     f=path().with_name('ensemble_current.json')
     return json.loads(f.read_text()) if f.exists() else None
@@ -288,7 +325,7 @@ def step():
     if not a.positions and a.mode!='running':
         return
     try:
-        report=read_report()
+        report=paper_report(a,read_report())
         now=now_ms()
         if not a.positions and a.halt and a.cursor//DAY<now//DAY:
             advance(a,None,None,now)
@@ -329,7 +366,7 @@ def analysis(stop):
             if not a.auto:
                 attempted=0
             if a.auto and now>=attempted:
-                report=read_report()
+                report=paper_report(a,read_report())
                 if (report and report['as_of_ms']==now//STEP*STEP and
                     (a.mode!='running' or report['generated_ms']>=a.started)):
                     if a.analysis_status!='ready':
@@ -347,6 +384,8 @@ def analysis(stop):
                                 break
                         if proc.returncode!=0:
                             raise RuntimeError(stage)
+                    if a.source=='adaptive' and a.mode=='running' and not paper_report(a,read_report()):
+                        raise RuntimeError('Missing adaptive forecast')
                     change(lambda x:setattr(x,'analysis_status','ready'))
                     attempted=0
             if not a.auto and a.analysis_status!='idle':
@@ -397,7 +436,7 @@ def status():
 
 
 @router.post('/{cmd}')
-def control(cmd:Literal['scan','start','pause','stop','analysis'],request:Request):
+def control(cmd:Literal['scan','start','adaptive','pause','stop','analysis'],request:Request):
     if request.headers.get('X-Paper')!='virtual':
         raise HTTPException(403,'Virtual controls require an explicit header')
     change(lambda a:a.control(cmd,now_ms()))
