@@ -14,6 +14,10 @@ from typing import Any
 
 class Portfolio50:
     VERSION = 1
+    # Arm only after realistic liquidation would clear every modeled cost and
+    # earn a further three basis points of entry notional. This is a fixed,
+    # experimental buffer, not an estimate of future profitability.
+    TRAIL_ARM_BUFFER_PCT = 0.0003
 
     def __init__(
         self,
@@ -193,6 +197,9 @@ class Portfolio50:
             "last_bid": bid,
             "last_ask": ask,
             "best_move": 0.0,
+            "trail_armed": False,
+            "trail_peak_net": None,
+            "trail_arm_buffer": entry * qty * self.TRAIL_ARM_BUFFER_PCT,
             "strategy": str(strategy),
             "stop_pct": stop_pct,
             "target_pct": target_pct,
@@ -214,6 +221,9 @@ class Portfolio50:
             "notional": self.position["notional"],
             "estimated_stop_loss": self.position["estimated_stop_loss"],
             "strategy": self.position["strategy"],
+            "trail_armed": False,
+            "trail_peak_net": None,
+            "trail_arm_buffer": self.position["trail_arm_buffer"],
             "balance": self.balance,
             "equity": self.equity,
             "reason": self.last_reason,
@@ -250,14 +260,29 @@ class Portfolio50:
         if not all(math.isfinite(x) for x in (exit_price, gross, exit_fee, exit_equity, move)):
             self.last_reason = "invalid_mark"
             return None
+        net = gross - exit_fee - p["entry_fee"]
+        if not math.isfinite(net):
+            self.last_reason = "invalid_mark"
+            return None
         p.update(
             last_ts=ts,
             last_bid=bid,
             last_ask=ask,
             mark_price=exit_price,
-            open_net=gross - exit_fee - p["entry_fee"],
+            open_net=net,
             best_move=max(p["best_move"], move),
         )
+        # Unlike tracking the raw mid-price move, executable liquidation P&L
+        # incorporates the entry fill, bid/ask spread at exit, adverse
+        # slippage, and both fees. Do not arm on a favorable price move that
+        # would actually leave the trade in the red. After arming, a gap can
+        # still result in a negative exit: the hard stop remains active and
+        # no hypothetical limit fill is substituted for the observed quote.
+        if p["trail_armed"]:
+            p["trail_peak_net"] = max(p["trail_peak_net"], net)
+        elif net > p["trail_arm_buffer"]:
+            p["trail_armed"] = True
+            p["trail_peak_net"] = net
         self._update_equity(exit_equity)
         if self.halted:
             reason = "risk_halt"
@@ -267,7 +292,8 @@ class Portfolio50:
             reason = "stop"
         elif move >= p["target_pct"]:
             reason = "target"
-        elif p["best_move"] - move >= p["trail_pct"]:
+        elif (p["trail_armed"]
+              and p["trail_peak_net"] - net >= p["trail_pct"] * p["notional"]):
             reason = "trailing"
         else:
             self.last_reason = "holding"
@@ -294,6 +320,10 @@ class Portfolio50:
             "net": net,
             "seconds": ts - p["opened"],
             "strategy": p["strategy"],
+            "trail_armed": p["trail_armed"],
+            "trail_peak_net": p["trail_peak_net"],
+            "trail_arm_buffer": p["trail_arm_buffer"],
+            "trail_pullback": p["trail_pct"] * p["notional"],
             "balance": self.balance,
             "equity": self.equity,
             "reason": reason,
@@ -377,6 +407,39 @@ class Portfolio50:
                 or not 0 < p["trail_pct"] <= 0.1
             ):
                 raise ValueError("Inconsistent position snapshot")
+            # v0.50.0 snapshots lacked trailing state and only stored a
+            # mid-price peak; it cannot prove a profitable liquidation was
+            # witnessed. Keep the position intact and start disarmed. A new
+            # valid executable quote may then arm trailing normally.
+            trail_fields = {"trail_armed", "trail_peak_net", "trail_arm_buffer"}
+            if not trail_fields.intersection(p):
+                p.update(
+                    trail_armed=False,
+                    trail_peak_net=None,
+                    trail_arm_buffer=p["notional"] * cls.TRAIL_ARM_BUFFER_PCT,
+                )
+            elif not trail_fields <= p.keys():
+                raise ValueError("Invalid trailing snapshot")
+            if (
+                type(p["trail_armed"]) is not bool
+                or not cls._finite_number(p["trail_arm_buffer"])
+                or not math.isclose(
+                    p["trail_arm_buffer"],
+                    p["notional"] * cls.TRAIL_ARM_BUFFER_PCT,
+                    rel_tol=1e-9,
+                    abs_tol=1e-12,
+                )
+                or (
+                    p["trail_armed"]
+                    and (
+                        not cls._finite_number(p["trail_peak_net"])
+                        or p["trail_peak_net"] <= p["trail_arm_buffer"]
+                        or p["trail_peak_net"] < p["open_net"]
+                    )
+                )
+                or (not p["trail_armed"] and p["trail_peak_net"] is not None)
+            ):
+                raise ValueError("Inconsistent trailing snapshot")
         engine.position = p
         if p is None and not math.isclose(engine.balance, engine.equity, rel_tol=1e-9, abs_tol=1e-9):
             raise ValueError("Unbalanced closed account")

@@ -42,6 +42,66 @@ class StrategyTests(unittest.TestCase):
         mids = [100 + .06 * i for i in range(20)]
         self.assertLess(evaluate_series(mids, fee=.001).score, evaluate_series(mids).score)
 
+    def test_stress_gate_blocks_signal_that_passes_nominal_cost(self):
+        mids = [100 + .023 * i for i in range(20)]
+        base = evaluate_series(mids)
+        stress = evaluate_series(mids, stress_multiplier=1.5,
+                                 target_move=.003)
+        self.assertEqual(base.side, "LONG")
+        self.assertEqual(stress.side, "HOLD")
+        self.assertEqual(stress.reason, "stress_cost_buffer")
+        self.assertGreater(stress.stressed_cost, stress.cost)
+        self.assertAlmostEqual(stress.cost, base.cost)
+        self.assertLess(stress.score, base.score)
+
+    def test_expensive_target_is_blocked_even_for_strong_signal(self):
+        # Do not use strong historical displacement to pretend a fixed
+        # .003 target can pay a .0029 round trip with a .0003 buffer.
+        mids = [100 + .06 * i for i in range(20)]
+        result = evaluate_series(mids, stress_multiplier=2.0,
+                                 target_move=.003)
+        self.assertEqual(result.side, "HOLD")
+        self.assertEqual(result.reason, "target_cost_buffer")
+        self.assertGreater(result.stressed_cost, .0027)
+        self.assertEqual(result.target_move, .003)
+
+    def test_stressed_score_capped_to_target_for_both_directions(self):
+        for sign, side in ((1, "LONG"), (-1, "SHORT")):
+            with self.subTest(side=side):
+                result = evaluate_series([100 + sign*.06*i for i in range(20)],
+                                         stress_multiplier=1.5, target_move=.003)
+                self.assertEqual(result.side, side)
+                self.assertGreater(result.gross_move, result.target_move)
+                self.assertAlmostEqual(result.score,
+                                       .003 - result.stressed_cost)
+                self.assertEqual(result.stressed_score, result.score)
+                self.assertGreater(result.score, .0003)
+                self.assertGreater(result.stressed_cost, result.cost)
+
+    def test_cost_includes_both_fees_and_slippage_no_stressed_spread(self):
+        rows = series([100+.06*i for i in range(20)], spread=.0001)
+        result = evaluate(rows, rows[-1][0], stress_multiplier=1.5,
+                          target_move=.003)
+        # Current mid normalized to 1; conservative LONG exit at target
+        # with the same proportional spread and increased fee/slippage.
+        buy = (1+.0001/2)*(1+.0002*1.5)
+        sell = (1-.0001/2)*(1-.0002*1.5)
+        fee = .0005*1.5
+        expected = (buy-sell)+fee*(buy+sell)+.003*(1-sell+fee*sell)
+        self.assertAlmostEqual(result.stressed_cost, expected, places=10)
+        self.assertAlmostEqual(result.cost, .0015, places=7)
+
+    def test_stress_and_target_validation(self):
+        mids = [100+.06*i for i in range(20)]
+        for kwargs in ({"stress_multiplier":.9}, {"stress_multiplier":math.nan},
+                       {"stress_multiplier":2,"slippage":.5},
+                       {"target_move":0}, {"target_move":math.inf},
+                       {"target_move":1}, {"target_move":-.003}):
+            with self.subTest(kwargs=kwargs):
+                result = evaluate_series(mids, **kwargs)
+                self.assertEqual(result.side, "HOLD")
+                self.assertEqual(result.reason, "invalid_parameters")
+
     def test_wide_spread(self):
         rows = series([100] * 20, spread=.003)
         self.assertEqual(evaluate(rows, rows[-1][0]).reason, "wide_spread")

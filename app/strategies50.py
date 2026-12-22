@@ -19,6 +19,11 @@ class Decision:
     gross_move: float
     cost: float
     reason: str
+    # "cost" retains the nominal same-quote round-trip cost. The stressed
+    # estimate assumes higher fees/slippage and no improvement in spread.
+    stressed_cost: float = 0.0
+    stressed_score: float = 0.0
+    target_move: float | None = None
 
 
 WINDOW_SECONDS = 60.0
@@ -27,8 +32,31 @@ MIN_SAMPLES = 12
 
 
 def _hold(reason: str, cost: float = 0.0,
-          strategy: str = "", gross: float = 0.0) -> Decision:
-    return Decision("HOLD", strategy, gross - cost, gross, cost, reason)
+          strategy: str = "", gross: float = 0.0, *,
+          stressed_cost: float | None = None,
+          target_move: float | None = None) -> Decision:
+    if stressed_cost is None:
+        stressed_cost = cost
+    score = (gross if target_move is None else min(gross, target_move)) - stressed_cost
+    return Decision("HOLD", strategy, score, gross, cost, reason,
+                    stressed_cost, score, target_move)
+
+
+def _round_trip_cost(bid: float, ask: float, mid: float,
+                     fee: float, slippage: float,
+                     target_move: float = 0.0) -> float:
+    """Fraction of current mid lost to spread, slippage and both fees.
+
+    At zero move the buy/sell notional is evaluated at the current book.
+    At a positive target, conservatively include the increase in exit
+    notional/cost for LONG (SHORT's profitable move reduces exit notional).
+    Assume the exit has the same proportional spread as the entry; costs
+    are a scenario, not a bound on future spread or actual fills.
+    """
+    buy = (ask / mid) * (1 + slippage)
+    sell = (bid / mid) * (1 - slippage)
+    return ((buy - sell) + fee * (buy + sell)
+            + target_move * ((1 - sell) + fee * sell))
 
 
 def _finite(value: float) -> bool:
@@ -51,7 +79,9 @@ def evaluate(samples: Iterable[tuple[float, float, float]], now: float, *,
              fee: float = 0.0005, slippage: float = 0.0002,
              max_spread: float = 0.0003, edge_buffer: float = 0.0003,
              max_age: float = 3.0,
-             sample_period: float = 1.0) -> Decision:
+             sample_period: float = 1.0,
+             stress_multiplier: float = 1.0,
+             target_move: float | None = None) -> Decision:
     """Rank momentum, trend, mean reversion and breakout candidates.
 
     The latest quote must be recent and the last 12 observations must span
@@ -60,21 +90,30 @@ def evaluate(samples: Iterable[tuple[float, float, float]], now: float, *,
     Up to 60 * sample_period seconds / 240 observations are retained; input history is never
     sorted or repaired in a way that might hide out-of-order observations.
 
-    Output score is estimated gross move minus spread, both-side slippage
-    and both-side fees at current quotes, not a proven expected return.
-    The buffer must be covered before a directional candidate is returned.
+    Score is estimated gross move (capped by the configured target if
+    supplied) minus stressed spread, both-side slippage and both-side
+    fees. The stress multiplier applies to fees and slippage, not spread.
+    It must be at least 1; the default and absent target preserve the prior
+    nominal score. Both the hypothetical target and signal must pay the
+    stressed costs plus the edge buffer before returning a candidate.
+    Score is a heuristic, never a calibrated expected return.
     The caller is responsible for risk checks, accounting, sizing, exits,
     and live feed connection/clock validation. No fees are charged here.
     """
     from collections import deque
     try:
-        now, fee, slippage, max_spread, edge_buffer, max_age, period = map(
-            float, (now, fee, slippage, max_spread, edge_buffer, max_age, sample_period))
-        params = (now, fee, slippage, max_spread, edge_buffer, max_age, period)
+        now, fee, slippage, max_spread, edge_buffer, max_age, period, stress = map(
+            float, (now, fee, slippage, max_spread, edge_buffer, max_age,
+                    sample_period, stress_multiplier))
+        target = None if target_move is None else float(target_move)
+        params = (now, fee, slippage, max_spread, edge_buffer, max_age, period, stress)
         if not all(map(_finite, params)) or not (
                 now >= 0 and 0 <= fee < 1 and 0 <= slippage < 1
                 and 0 <= max_spread < 1 and 0 <= edge_buffer < 1
-                and 0 < max_age <= 60 and 0.5 <= period <= 10):
+                and 0 < max_age <= 60 and 0.5 <= period <= 10
+                and 1 <= stress <= 10 and fee * stress < 1
+                and slippage * stress < 1
+                and (target is None or (_finite(target) and 0 < target < 1))):
             return _hold("invalid_parameters")
         quotes = deque(maxlen=MAX_SAMPLES)
         previous_t = None
@@ -98,16 +137,23 @@ def evaluate(samples: Iterable[tuple[float, float, float]], now: float, *,
         spread = (ask - bid) / current
         # Same-quote round trip: ask for buys, bid for sells. Slippage worsens
         # each fill; estimate fees against the sum of both fill notionals.
-        ask_fill, bid_fill = ask * (1 + slippage), bid * (1 - slippage)
-        cost = ((ask_fill - bid_fill) / current
-                + fee * ((ask_fill / current) + (bid_fill / current)))
-        if not _finite(cost):
+        cost = _round_trip_cost(bid, ask, current, fee, slippage)
+        stressed_cost = _round_trip_cost(bid, ask, current, fee * stress,
+                                         slippage * stress, target or 0.0)
+        if not (_finite(cost) and _finite(stressed_cost)):
             return _hold("invalid_quote")
+
+        def hold(reason: str, strategy: str = "", gross: float = 0.0) -> Decision:
+            return _hold(reason, cost, strategy, gross,
+                         stressed_cost=stressed_cost, target_move=target)
+
         if spread > max_spread:
-            return _hold("wide_spread", cost)
+            return hold("wide_spread")
         if (len(quotes) < MIN_SAMPLES or
                 quotes[-1][0] - quotes[-MIN_SAMPLES][0] < 10 * period):
-            return _hold("warming_up", cost)
+            return hold("warming_up")
+        if target is not None and target - stressed_cost <= edge_buffer:
+            return hold("target_cost_buffer")
 
         pts = [(stamp, mid) for stamp, _, _, mid in quotes]
 
@@ -123,7 +169,7 @@ def evaluate(samples: Iterable[tuple[float, float, float]], now: float, *,
         m10 = at_least_ago(10)
         candidates: list[tuple[str, str, float]] = []
         if m3 is None or m10 is None:
-            return _hold("warming_up", cost)
+            return hold("warming_up")
         change3 = _relative_move(m3, current)
         change10 = _relative_move(m10, current)
 
@@ -174,16 +220,21 @@ def evaluate(samples: Iterable[tuple[float, float, float]], now: float, *,
         # Drop extreme/nonfinite artifacts rather than flooding the ranking.
         candidates = [c for c in candidates if _finite(c[2]) and 0 < c[2] < 1]
         if not candidates:
-            return _hold("no_signal", cost)
+            return hold("no_signal")
         strategy, side, gross = max(candidates, key=lambda item: item[2])
-        score = gross - cost
+        def capped(magnitude: float) -> float:
+            return magnitude if target is None else min(magnitude, target)
+        score = capped(gross) - stressed_cost
+        if capped(gross) - cost <= edge_buffer:
+            return hold("cost_buffer", strategy, gross)
         if score <= edge_buffer:
-            return _hold("cost_buffer", cost, strategy, gross)
+            return hold("stress_cost_buffer", strategy, gross)
         # No entry when opposite signals also pass the expense gate; avoid
         # choosing direction solely from incomparable heuristic magnitudes.
-        if any(other_side != side and magnitude - cost > edge_buffer
+        if any(other_side != side and capped(magnitude) - stressed_cost > edge_buffer
                for _, other_side, magnitude in candidates):
-            return _hold("conflicting_signals", cost, strategy, gross)
-        return Decision(side, strategy, score, gross, cost, "candidate")
+            return hold("conflicting_signals", strategy, gross)
+        return Decision(side, strategy, score, gross, cost, "candidate",
+                        stressed_cost, score, target)
     except (TypeError, ValueError, OverflowError, ZeroDivisionError):
         return _hold("invalid_quote")

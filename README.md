@@ -1,4 +1,6 @@
-# Binance Quant AI 0.50.0
+# Binance Quant AI 0.50.1
+
+[Обновление торговых решений v0.50.1](docs/autonomous501.md)
 
 [Автономный тест рынка (Paper-only)](docs/autonomous50.md)
 
