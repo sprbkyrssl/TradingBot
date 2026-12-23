@@ -24,6 +24,7 @@ from .diagnostics60 import diagnose_exits, diagnose_hours
 from .execution85 import scenario
 from .lab85 import run_lab
 from .session85 import review_session
+from . import release100 as release
 
 router = APIRouter(prefix="/autonomous")
 log = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ def new_state(minutes, now, *, mode="experiment", adaptive_enabled=False, eviden
                 universe=0, received=0, evaluated=0, fresh=0, reasons={}, ranks=[],
                 events=[], event_count=0, portfolio=Portfolio50().snapshot(), last_quote=None,
                 last_position_quote=None, entry_disabled=False, paper_only=True,
-                engine_version="0.85.0", mode=mode, adaptive_enabled=adaptive_enabled,
+                engine_version="1.0.0", mode=mode, adaptive_enabled=adaptive_enabled,
                 research_enabled=research_enabled,
                 policy_mode="research" if research_enabled else ("adaptive" if adaptive_enabled else "baseline"),
                 evidence=evidence or {}, regime_counts={},
@@ -536,7 +537,7 @@ def recent_runs():
             p = s.get("portfolio", {})
             result.append(dict(id=s["id"], started=s["started"], status=s.get("status"),
                                engine_version=s.get("engine_version"), mode=s.get("mode", "experiment"),
-                               policy_mode=s.get("policy_mode", "baseline"), trades=p.get("trades", 0),
+                               policy_mode=s.get("policy_mode", "baseline"), lab_report_id=s.get("lab_report_id"), trades=p.get("trades", 0),
                                net=p.get("realized_net"), balance=p.get("balance"),
                                has_position=bool(p.get("position"))))
         return result
@@ -658,17 +659,62 @@ def laboratory(request: dict, x_autonomous: str=Header(default="")):
         with LOCK:
             if WORKER and WORKER.is_alive():
                 raise HTTPException(409, "Stop the live paper session before research")
-        return run_lab(request["train_ids"], request["validation_ids"])
+        report = run_lab(request["train_ids"], request["validation_ids"])
+        try:
+            rid = release.store_report(report)
+            return dict(report, saved_report_id=rid, saved=True)
+        except release.ReleaseError as exc:
+            return dict(report, saved=False, storage_reason=str(exc))
     except RecordingError as exc:
         raise HTTPException(422, str(exc)) from exc
     finally:
         REPLAY_LOCK.release()
 
 
+@router.get("/readiness")
+def readiness_page():
+    return FileResponse(Path(__file__).with_name("readiness100.html"))
+
+
+@router.get("/lab/reports")
+def laboratory_reports():
+    return release.summaries()
+
+
+@router.get("/lab/reports/{report_id}")
+def laboratory_report(report_id: str):
+    try:
+        return JSONResponse(release.get_report(report_id), headers={"Content-Disposition": "attachment; filename=quant-ai-lab-report.json"})
+    except release.ReleaseError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.get("/readiness/{report_id}")
+def readiness_report(report_id: str):
+    with LOCK:
+        try:
+            report = release.get_report(report_id)
+        except release.ReleaseError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        runs = []
+        with closing(connect()) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous50_runs'").fetchone():
+                rows = db.execute("SELECT payload FROM autonomous50_runs WHERE json_extract(payload,'$.lab_report_id')=? ORDER BY id LIMIT ?",
+                                  (report_id, release.MAX_FORWARD_RUNS+1)).fetchall()
+                for (payload,) in rows[:release.MAX_FORWARD_RUNS]:
+                    state = json.loads(payload)
+                    count = db.execute("SELECT count(*) FROM autonomous50_events WHERE run_id=?", (state["id"],)).fetchone()[0] if db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous50_events'").fetchone() else 0
+                    runs.append((state, session_analytics(state), count))
+            else:
+                rows = []
+        return release.forward_review(report_id, report, runs, now=time.time(), overflow=len(rows)>release.MAX_FORWARD_RUNS)
+
+
 @router.post("/control")
 def control(action: Literal["start", "stop", "recover"], minutes: int=30,
             mode: Literal["experiment", "career"]="experiment", adaptive: bool=False,
             record_market: bool=True, research_enabled: bool=False,
+            lab_report_id: str | None=None,
             x_autonomous: str=Header(default="")):
     global WORKER, CURRENT
     if minutes not in (30, 60, 180, 1440):
@@ -677,6 +723,8 @@ def control(action: Literal["start", "stop", "recover"], minutes: int=30,
         raise HTTPException(400, "Paper-only confirmation required")
     if action == "start" and research_enabled and (mode != "experiment" or not adaptive):
         raise HTTPException(422, "Research policy is experimental only and requires adaptive filter")
+    if lab_report_id is not None and (action != "start" or mode != "experiment" or not adaptive or not research_enabled or not record_market):
+        raise HTTPException(422, "Forward mode requires a recorded research experiment")
     with LOCK:
         previous = load()
         if action == "stop":
@@ -704,9 +752,17 @@ def control(action: Literal["start", "stop", "recover"], minutes: int=30,
                 previous.update(status="interrupted", pending=None)
                 save(previous)
             now = time.time()
-            evidence = research_evidence(now) if adaptive else {}
+            if lab_report_id is not None:
+                try:
+                    evidence, _ = release.candidate(release.get_report(lab_report_id), now)
+                except release.ReleaseError as exc:
+                    raise HTTPException(409, str(exc)) from exc
+            else:
+                evidence = research_evidence(now) if adaptive else {}
             state = new_state(minutes, now, mode=mode, adaptive_enabled=adaptive, evidence=evidence,
                               research_enabled=research_enabled)
+            if lab_report_id is not None:
+                state.update(policy_mode="forward", lab_report_id=lab_report_id)
             if previous and state["id"] <= previous["id"]:
                 raise HTTPException(409, "Clock must advance before starting another session")
             if mode == "career":

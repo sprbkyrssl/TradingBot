@@ -209,6 +209,33 @@ def validate(d,info,mark):
         fail('Неизвестный контракт или неполные фильтры',422)
 
 
+@router.post('/preflight')
+def preflight():
+    """Explicit read-only Demo account check. No mode toggles or order methods."""
+    from .execution import engine, records
+    from . import demo_risk
+    with engine.lock:
+        require_on()
+        if engine.running or engine.flatten or records():
+            fail('Остановите исполнение Demo и завершите сверку позиций', 409)
+        pair = credentials()
+        mode = signed(MODE, pair)
+        snapshot = account_data(pair)
+        require_on()
+        risk = demo_risk.status()
+        try:
+            gates = dict(one_way=mode.get('dualSidePosition') is False,
+                         flat=not snapshot['positions'],
+                         no_order_margin=num(snapshot['margin_orders']) == 0,
+                         available_cap=num(snapshot['available']) >= CAP,
+                         risk_clear=risk['halt'] is None,
+                         margin_balance_known=snapshot['margin_balance'] is not None and num(snapshot['margin_balance']) > 0)
+        except (KeyError, TypeError, ValueError, DecimalException):
+            fail('Неполные данные демосчёта', 502)
+        return dict(host=HOST, read_only=True, checked_ms=snapshot['synced_ms'], gates=gates,
+                    checks_passed=all(gates.values()), real_trading=False, autonomous_demo_enabled=False)
+
+
 @router.post('/preview')
 def preview(d:Draft):
     return validate(d,public('exchangeInfo'),public('premiumIndex',symbol=d.symbol))
