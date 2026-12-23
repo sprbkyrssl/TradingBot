@@ -18,6 +18,13 @@ class Portfolio50:
     # earn a further three basis points of entry notional. This is a fixed,
     # experimental buffer, not an estimate of future profitability.
     TRAIL_ARM_BUFFER_PCT = 0.0003
+    # Predeclared paper-only research hypotheses, not fitted to any recent
+    # trades.  The original portfolio remains the default policy.
+    RESEARCH_MAX_HOLD_SECONDS = 300.0
+    RESEARCH_MAX_STOP_PCT = 0.0015
+    RESEARCH_MAX_TARGET_PCT = 0.01
+    RESEARCH_MAX_TRAIL_PCT = 0.001
+    RESEARCH_MAX_NOTIONAL = 25.0
 
     def __init__(
         self,
@@ -122,12 +129,19 @@ class Portfolio50:
         stop_pct: float = 0.0015,
         target_pct: float = 0.003,
         trail_pct: float = 0.001,
+        exit_policy: str = "legacy",
     ) -> dict[str, Any] | None:
         """Take one hypothetical position if funds, quote and risk checks pass.
 
         Quantity is capped by cash including entry fee, notional, and estimated
         stop loss including both fees, spread and slippage. A gap may cost more.
         """
+        if exit_policy not in ("legacy", "research") or (
+            exit_policy == "research" and self.params.get("career")
+        ):
+            self.last_reason = "invalid_exit_policy"
+            return None
+        research = exit_policy == "research"
         if self.halted:
             self.last_reason = "risk_halt"
             return None
@@ -151,6 +165,11 @@ class Portfolio50:
             and 0 < stop_pct <= 0.1
             and 0 < target_pct <= 0.5
             and 0 < trail_pct <= 0.1
+            and (not research or (
+                stop_pct <= self.RESEARCH_MAX_STOP_PCT
+                and target_pct <= self.RESEARCH_MAX_TARGET_PCT
+                and trail_pct <= self.RESEARCH_MAX_TRAIL_PCT
+            ))
         ):
             self.last_reason = "invalid_levels"
             return None
@@ -173,8 +192,9 @@ class Portfolio50:
         ):
             self.last_reason = "invalid_risk"
             return None
+        notional_cap = min(self.params["max_notional"], self.RESEARCH_MAX_NOTIONAL) if research else self.params["max_notional"]
         qty = min(
-            self.params["max_notional"] / entry,
+            notional_cap / entry,
             self.balance / (entry * (1 + fee_rate)),
             risk_budget / estimated_unit_loss,
         )
@@ -220,6 +240,21 @@ class Portfolio50:
             "best_net": mark_equity - (self.balance + entry_fee),
             "worst_net": mark_equity - (self.balance + entry_fee),
         }
+        research_metadata = {}
+        if research:
+            self.position.update(
+                exit_policy="research",
+                net_floor=None,
+                max_hold_seconds=self.RESEARCH_MAX_HOLD_SECONDS,
+            )
+            research_metadata = {
+                "exit_policy": "research",
+                "net_floor": None,
+                "max_hold_seconds": self.RESEARCH_MAX_HOLD_SECONDS,
+                "stop_pct": stop_pct,
+                "target_pct": target_pct,
+                "trail_pct": trail_pct,
+            }
         self._update_equity(mark_equity)
         self.last_reason = "entry"
         return {
@@ -239,6 +274,7 @@ class Portfolio50:
             "balance": self.balance,
             "equity": self.equity,
             "reason": self.last_reason,
+            **research_metadata,
         }
 
     def mark(
@@ -297,6 +333,12 @@ class Portfolio50:
         elif net > p["trail_arm_buffer"]:
             p["trail_armed"] = True
             p["trail_peak_net"] = net
+        research = p.get("exit_policy") == "research"
+        if research and p["trail_armed"]:
+            # Protection engages only after an executable net peak.  Since
+            # observed quotes can jump below the floor, it is a trigger, never
+            # a guaranteed minimum fill or a claim of positive final P&L.
+            p["net_floor"] = max(0.0, p["trail_peak_net"] - p["trail_pct"] * p["notional"])
         self._update_equity(exit_equity)
         if self.halted:
             reason = "risk_halt"
@@ -306,7 +348,11 @@ class Portfolio50:
             reason = "stop"
         elif move >= p["target_pct"]:
             reason = "target"
-        elif (p["trail_armed"]
+        elif research and p["trail_armed"] and net <= p["net_floor"]:
+            reason = "profit_protection"
+        elif research and ts - p["opened"] >= p["max_hold_seconds"]:
+            reason = "hold_timeout"
+        elif (not research and p["trail_armed"]
               and p["trail_peak_net"] - net >= p["trail_pct"] * p["notional"]):
             reason = "trailing"
         else:
@@ -344,6 +390,14 @@ class Portfolio50:
             "balance": self.balance,
             "equity": self.equity,
             "reason": reason,
+            **({
+                "exit_policy": "research",
+                "net_floor": p["net_floor"],
+                "max_hold_seconds": p["max_hold_seconds"],
+                "stop_pct": p["stop_pct"],
+                "target_pct": p["target_pct"],
+                "trail_pct": p["trail_pct"],
+            } if research else {}),
         }
 
     def snapshot(self) -> dict[str, Any]:
@@ -461,6 +515,38 @@ class Portfolio50:
                 or (not p["trail_armed"] and p["trail_peak_net"] is not None)
             ):
                 raise ValueError("Inconsistent trailing snapshot")
+            # No optional research keys existed before v0.60; absence is
+            # deliberately the unchanged legacy policy.  Once marked as a
+            # research position, require every piece of exit-policy state
+            # so restoring a damaged journal cannot silently switch policy.
+            research_fields = {"exit_policy", "net_floor", "max_hold_seconds"}
+            if research_fields.intersection(p):
+                if not research_fields <= p.keys() or p.get("exit_policy") != "research":
+                    raise ValueError("Invalid research exit policy")
+                if (
+                    engine.params.get("career")
+                    or p["notional"] > cls.RESEARCH_MAX_NOTIONAL + 1e-9
+                    or not 0 < p["stop_pct"] <= cls.RESEARCH_MAX_STOP_PCT
+                    or not 0 < p["target_pct"] <= cls.RESEARCH_MAX_TARGET_PCT
+                    or not 0 < p["trail_pct"] <= cls.RESEARCH_MAX_TRAIL_PCT
+                    or not cls._finite_number(p["max_hold_seconds"])
+                    or p["max_hold_seconds"] != cls.RESEARCH_MAX_HOLD_SECONDS
+                    or not {"best_net", "worst_net"} <= p.keys()
+                    or not all(cls._finite_number(p[k]) for k in ("best_net", "worst_net"))
+                    or p["last_ts"] - p["opened"] >= p["max_hold_seconds"]
+                ):
+                    raise ValueError("Invalid research position snapshot")
+                if p["trail_armed"]:
+                    expected_floor = max(0.0, p["trail_peak_net"] - p["trail_pct"] * p["notional"])
+                    if (
+                        not cls._finite_number(p["net_floor"])
+                        or not math.isclose(p["net_floor"], expected_floor, rel_tol=1e-9, abs_tol=1e-12)
+                        or p["open_net"] <= p["net_floor"]
+                        or not math.isclose(p["best_net"], p["trail_peak_net"], rel_tol=1e-9, abs_tol=1e-12)
+                    ):
+                        raise ValueError("Invalid research profit floor")
+                elif p["net_floor"] is not None or p["best_net"] > p["trail_arm_buffer"]:
+                    raise ValueError("Invalid disarmed research profit floor")
         if p is not None:
             for key in ("best_net", "worst_net"):
                 if key not in p:

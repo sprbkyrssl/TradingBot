@@ -9,6 +9,7 @@ Incomplete captures are labelled and never get a fabricated terminal fill.
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -31,6 +32,8 @@ MAX_RAW_BYTES = 256 * MIB
 MAX_ROWS = 1_000_000
 MAX_LINE = 64 * 1024
 MAX_REPLAY_SECONDS = 90
+MAX_BENCHMARK_SECONDS = 360
+MAX_BENCHMARK_RECORDS = 3
 RESERVE = 2 * MAX_LINE
 NAME = re.compile(r"record-([1-9][0-9]{0,18})\.jsonl\.gz(?:\.part)?\Z")
 FINAL_NAME = "record-{}.jsonl.gz"
@@ -305,7 +308,7 @@ def list_recordings(root=None):
     return sorted(rows, key=lambda row: row["id"], reverse=True)
 
 
-def _lines(path):
+def _lines(path, digest=None):
     if not 0 < _file_size(path) <= MAX_FILE_BYTES:
         raise RecordingError("recording_size")
     with _safe_reader(path) as raw, gzip.GzipFile(fileobj=raw, mode="rb") as src:
@@ -317,6 +320,8 @@ def _lines(path):
             total += len(line)
             if len(line) > MAX_LINE or total > MAX_RAW_BYTES or not line.endswith(b"\n"):
                 raise RecordingError("recording_row_limit")
+            if digest is not None:
+                digest.update(line)
             try:
                 value = _decode(line)
             except (ValueError, UnicodeError, RecursionError) as exc:
@@ -346,7 +351,16 @@ def _quote(row):
     return _number(observed), Quote(symbol, stamp, *numbers)
 
 
-def replay(record_id, *, adaptive=False, root=None, evidence=None):
+def _time_budget(value, maximum):
+    if value is None:
+        return float(maximum)
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        raise RecordingError("invalid_replay_budget")
+    return min(float(value), maximum)
+
+
+def replay(record_id, *, adaptive=False, research=False, root=None,
+           evidence=None, max_seconds=None):
     """Run the same Session logic with a local deterministic clock.
 
     No database, live feed, user career, or global STOP modification. No fills
@@ -356,6 +370,11 @@ def replay(record_id, *, adaptive=False, root=None, evidence=None):
     """
     from .autonomous50 import Session, new_state
 
+    if type(adaptive) is not bool or type(research) is not bool:
+        raise RecordingError("invalid_replay_policy")
+    if research:
+        adaptive = True
+    budget = _time_budget(max_seconds, MAX_REPLAY_SECONDS)
     rid = _run_id(record_id)
     path = _root(root) / FINAL_NAME.format(rid)
     now = 0.0
@@ -364,6 +383,8 @@ def replay(record_id, *, adaptive=False, root=None, evidence=None):
     stop_event = threading.Event()
     events = []
     footer = None
+    finish = None
+    digest = hashlib.sha256()
     counters = {"rows": 0, "quotes": 0, "feed_events": 0, "stop_events": 0}
     disconnects = clock_regressions = 0
     old_feed = None
@@ -380,7 +401,7 @@ def replay(record_id, *, adaptive=False, root=None, evidence=None):
             events.append(dict(event))
 
     try:
-        rows = _lines(path)
+        rows = _lines(path, digest)
         with _closing_generator(rows):
             first = next(rows, None)
             if not first or len(first) != 2 or first[0] != "header" or not isinstance(first[1], dict):
@@ -396,12 +417,15 @@ def replay(record_id, *, adaptive=False, root=None, evidence=None):
             universe = meta.get("universe", 0)
             if type(universe) is not int or not 0 <= universe <= 3000:
                 raise RecordingError("invalid_recording_universe")
-            state = new_state(minutes, now, mode="replay", adaptive_enabled=bool(adaptive), evidence=evidence)
+            options = {"mode": "replay", "adaptive_enabled": adaptive, "evidence": evidence}
+            if research:
+                options["research_enabled"] = True
+            state = new_state(minutes, now, **options)
             state.update(status="running", id=rid, universe=universe, deadline=deadline)
             session = Session(state, clock=clock, persist=persist, stop_event=stop_event, replay=True)
             for row in rows:
                 # Bound a potentially expensive replay; no silent timeout success.
-                if time.monotonic() - budget_start > MAX_REPLAY_SECONDS:
+                if time.monotonic() - budget_start > budget:
                     timeout = True
                     break
                 if footer is not None:
@@ -477,7 +501,15 @@ def replay(record_id, *, adaptive=False, root=None, evidence=None):
         state["status"] = "incomplete"
     session.checkpoint()
     params = state["portfolio"]["params"]
-    result = dict(record_id=rid, adaptive_enabled=bool(adaptive), paper_only=True,
+    stats = analyze_trades(events, fee_rate=params["fee_rate"], slippage=params["slippage"])
+    exits = [e for e in events if e.get("event") == "exit"]
+    # Replay produces its own ledger; sum the valid closed net components rather
+    # than approximating a portfolio-wide profit factor from per-run ratios.
+    net_components = None if stats["invalid_exits"] or stats["invalid_events"] else {
+        "wins_net": math.fsum(e["net"] for e in exits if e["net"] > 0),
+        "losses_net_abs": math.fsum(-e["net"] for e in exits if e["net"] < 0),
+    }
+    result = dict(record_id=rid, adaptive_enabled=adaptive, research_enabled=research, paper_only=True,
                   status=state["status"], complete=coverage_complete,
                   coverage=dict(**counters, disconnects=disconnects,
                                 clock_regressions=clock_regressions,
@@ -486,16 +518,17 @@ def replay(record_id, *, adaptive=False, root=None, evidence=None):
                                 receipt_clock=True, continuous_market=False,
                                 callback_sequence_complete=original_complete and not timeout,
                                 feed_gaps_reported=disconnects > 0, seen_symbols=len(seen_symbols),
-                                expected_symbols=universe, first_receipt=first_receipt, last_receipt=last_receipt),
+                                expected_symbols=universe, first_receipt=first_receipt, last_receipt=last_receipt,
+                                stream_sha256=digest.hexdigest() if footer is not None and not timeout else None),
                   reason=("replay_time_limit" if timeout else
                           None if coverage_complete else "incomplete_capture_or_execution"),
-                  started=state["started"], deadline=state["deadline"],
+                  started=state["started"], deadline=state["deadline"], source_finished_at=finish,
                   source_mode=meta.get("mode", "unknown"), source_engine=meta.get("engine_version", "unknown"),
                   portfolio=state["portfolio"], reasons=state.get("reasons", {}),
-                  statistics=analyze_trades(events, fee_rate=params["fee_rate"], slippage=params["slippage"]),
+                  statistics=stats, net_components=net_components,
                   event_count=len(events), events=events[-200:],
                   notes=["Receipt-clock simulation; the live code may finish computing after callback receipt and make different decisions.",
-                         "Both policies start with independent virtual 50 USDT, even for a career recording.",
+                         "Every policy starts with independent virtual 50 USDT, even for a career recording.",
                          "Recorded top-of-book only; no queue, funding, or full depth.",
                          "Complete means callback capture and resolved replay, not continuous exchange-market coverage.",
                          "Disconnections and silence are preserved; no synthetic closing price.",
@@ -514,9 +547,150 @@ class _closing_generator:
         self.gen.close()
 
 
-def compare(record_id, *, root=None, evidence=None):
-    """Compare policies on identical captured callbacks, not different markets."""
-    baseline = replay(record_id, adaptive=False, root=root)
-    adapted = replay(record_id, adaptive=True, root=root, evidence=evidence)
-    return dict(record_id=record_id, baseline=baseline, adaptive=adapted,
-                complete=baseline["complete"] and adapted["complete"], paper_only=True)
+def _skipped_policy(rid, policy, reason):
+    return dict(record_id=rid, paper_only=True, status="incomplete", complete=False,
+                adaptive_enabled=policy != "baseline", research_enabled=policy == "research",
+                coverage={"timeout": reason.endswith("time_limit")}, reason=reason)
+
+
+def _comparable(results):
+    """Require complete resolution and the same verified stream for each policy."""
+    streams = set()
+    for result in results:
+        if not result.get("complete"):
+            return False
+        stats = result.get("statistics", {})
+        if stats.get("invalid_events") != 0 or stats.get("invalid_exits") != 0:
+            return False
+        coverage = result["coverage"]
+        fingerprint = coverage.get("stream_sha256")
+        if not fingerprint or not coverage.get("callback_sequence_complete"):
+            return False
+        streams.add((fingerprint, result["started"], result["deadline"],
+                     result["source_finished_at"], coverage["first_receipt"],
+                     coverage["last_receipt"], coverage["rows"]))
+    return len(streams) == 1
+
+
+def compare(record_id, *, root=None, evidence=None, include_research=False, max_seconds=None):
+    """Compare policies on identical recorded callbacks, without learning or promotion.
+
+    Legacy callers receive baseline and adaptive; research is explicit. A shared
+    deadline limits total execution time in addition to each replay's own cap.
+    An unrun variant is labelled incomplete instead of manufacturing a result.
+    """
+    rid = _run_id(record_id)
+    if type(include_research) is not bool:
+        raise RecordingError("invalid_replay_policy")
+    policies = ("baseline", "adaptive", "research") if include_research else ("baseline", "adaptive")
+    budget = _time_budget(max_seconds, MAX_REPLAY_SECONDS * len(policies))
+    deadline = time.monotonic() + budget
+    variants = {}
+    for policy in policies:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            variants[policy] = _skipped_policy(rid, policy, "comparison_time_limit")
+            continue
+        variants[policy] = replay(
+            rid, adaptive=policy != "baseline", research=policy == "research",
+            root=root, evidence=evidence if policy != "baseline" else None,
+            max_seconds=remaining,
+        )
+    comparable = _comparable(variants.values())
+    return dict(record_id=rid, **variants,
+                complete=comparable, comparable=comparable, paper_only=True,
+                note="Comparison only; does not select, promote or learn a policy.")
+
+
+def _compact_result(result):
+    """No raw quote data or replay event arrays in cohort reports."""
+    fields = ("record_id", "status", "reason", "complete", "paper_only", "adaptive_enabled",
+              "research_enabled", "started", "deadline", "source_finished_at", "source_mode",
+              "source_engine", "coverage", "net_components")
+    compact = {k: result[k] for k in fields if k in result}
+    if "statistics" in result:
+        compact["statistics"] = {"overall": result["statistics"]["overall"],
+                                 "invalid_exits": result["statistics"]["invalid_exits"],
+                                 "invalid_events": result["statistics"]["invalid_events"]}
+    return compact
+
+
+def _aggregate(results):
+    overalls = [result["statistics"]["overall"] for result in results]
+    count = sum(x["trades"] for x in overalls)
+    wins = sum(x["wins"] for x in overalls)
+    losses = sum(x["losses"] for x in overalls)
+    net = math.fsum(x["net"] for x in overalls)
+    wins_net = math.fsum(result["net_components"]["wins_net"] for result in results)
+    losses_net = math.fsum(result["net_components"]["losses_net_abs"] for result in results)
+    covered = sum(x["expense_sensitivity"]["covered_trades"] for x in overalls)
+    stress = (math.fsum(x["expense_sensitivity"]["stress_net"] for x in overalls
+                        if x["trades"] > 0)
+              if count > 0 and covered == count else None)
+    return dict(sessions=len(results), trades=count, wins=wins, losses=losses,
+                breakeven=count - wins - losses, win_rate=wins / count if count else None,
+                net=net, mean_session_net=net / len(results), expectancy=net / count if count else None,
+                gross=math.fsum(x["gross"] for x in overalls), fees=math.fsum(x["fees"] for x in overalls),
+                profit_factor=wins_net / losses_net if losses_net else None,
+                profitable_sessions=sum(x["net"] > 0 for x in overalls),
+                stress_net=stress, stress_covered_trades=covered)
+
+
+def benchmark(record_ids, *, root=None, max_seconds=MAX_BENCHMARK_SECONDS):
+    """Offline, explicit cohort of 1–3 distinct, non-overlapping recordings.
+
+    Every recording is replayed from independent 50 USDT under the same three
+    fixed policies. Aggregate only if every requested recording is fully
+    comparable; never silently drop a bad or overlapping recording. Separate
+    recordings are not compounded and do not become self-evaluation evidence.
+    """
+    if not isinstance(record_ids, (list, tuple)) or not 1 <= len(record_ids) <= MAX_BENCHMARK_RECORDS:
+        raise RecordingError("benchmark_record_limit")
+    ids = [_run_id(rid) for rid in record_ids]
+    if len(ids) != len(set(ids)):
+        raise RecordingError("benchmark_duplicate_ids")
+    budget = _time_budget(max_seconds, MAX_BENCHMARK_SECONDS)
+    deadline = time.monotonic() + budget
+    policies = ("baseline", "adaptive", "research")
+    records, intervals = [], []
+    indexed = {row["id"]: row for row in list_recordings(root)}
+    for rid in ids:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            records.append(dict(record_id=rid, complete=False, comparable=False, reason="benchmark_time_limit"))
+            continue
+        # Index preflight is just a fast refusal; only replayed stream footers
+        # and fingerprints can establish a comparable complete result.
+        meta = indexed.get(rid)
+        if not meta or not meta.get("replayable") or meta.get("complete") is not True:
+            records.append(dict(record_id=rid, complete=False, comparable=False, reason="recording_not_complete"))
+            continue
+        try:
+            comparison = compare(rid, root=root, include_research=True, max_seconds=remaining)
+        except RecordingError as exc:
+            records.append(dict(record_id=rid, complete=False, comparable=False, reason=str(exc)))
+            continue
+        row = dict(record_id=rid, complete=comparison["complete"], comparable=comparison["comparable"],
+                   **{name: _compact_result(comparison[name]) for name in policies})
+        records.append(row)
+        if row["comparable"]:
+            source = row["baseline"]
+            start = min(source["started"], source["coverage"]["first_receipt"])
+            finish = max(source["source_finished_at"], source["coverage"]["last_receipt"])
+            intervals.append((start, finish, rid))
+    # Use verified callback/source intervals, not mutable sidecar timestamps.
+    # A completed early-stop recording ends at its actual receipt/finish.
+    intervals.sort()
+    overlaps = []
+    for i, (start, end, rid) in enumerate(intervals):
+        for next_start, next_end, next_rid in intervals[i+1:]:
+            if next_start <= end and start <= next_end:
+                overlaps.append([rid, next_rid])
+    complete = len(intervals) == len(ids) and not overlaps
+    aggregates = ({name: _aggregate([row[name] for row in records]) for name in policies}
+                  if complete else None)
+    return dict(paper_only=True, record_ids=ids, records=records, complete=complete,
+                comparable=complete, aggregates=aggregates, overlaps=overlaps,
+                reason=None if complete else ("overlapping_recordings" if overlaps else "incomplete_comparison"),
+                note="Independent 50 USDT sessions; sums are not compound account returns. "
+                     "Repeated replays are not independent market evidence. No policy promotion or learning.")

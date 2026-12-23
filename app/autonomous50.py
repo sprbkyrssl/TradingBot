@@ -18,7 +18,9 @@ from .strategies50 import evaluate
 from .analytics50 import analyze_trades
 from .career55 import career_seed, career_summary, CareerBlocked
 from .policy55 import classify_regime, apply_policy, evaluate_history
-from .record55 import Recorder, RecordingError, list_recordings, compare
+from .record55 import Recorder, RecordingError, list_recordings, compare, benchmark
+from .entry60 import research_entry
+from .diagnostics60 import diagnose_exits, diagnose_hours
 
 router = APIRouter(prefix="/autonomous")
 log = logging.getLogger(__name__)
@@ -52,14 +54,17 @@ def save(state, event=None):
                    (state["id"], json.dumps(state, allow_nan=False)))
 
 
-def new_state(minutes, now, *, mode="experiment", adaptive_enabled=False, evidence=None):
+def new_state(minutes, now, *, mode="experiment", adaptive_enabled=False, evidence=None, research_enabled=False):
+    if type(research_enabled) is not bool or (research_enabled and (mode not in {"experiment", "replay"} or not adaptive_enabled)):
+        raise ValueError("Research policy is experimental only and requires adaptive filter")
     return dict(id=int(now*1000), started=now, deadline=now+minutes*60,
                 status="starting", minutes=minutes, close_requested=False, feed={},
                 universe=0, received=0, evaluated=0, fresh=0, reasons={}, ranks=[],
                 events=[], event_count=0, portfolio=Portfolio50().snapshot(), last_quote=None,
                 last_position_quote=None, entry_disabled=False, paper_only=True,
-                engine_version="0.55.0", mode=mode, adaptive_enabled=adaptive_enabled,
-                policy_mode="adaptive" if adaptive_enabled else "baseline",
+                engine_version="0.60.0", mode=mode, adaptive_enabled=adaptive_enabled,
+                research_enabled=research_enabled,
+                policy_mode="research" if research_enabled else ("adaptive" if adaptive_enabled else "baseline"),
                 evidence=evidence or {}, regime_counts={},
                 pending=None, last_execution_observed=None,
                 last_exit_quote=None, policy=dict(stress_multiplier=STRESS_MULTIPLIER,
@@ -73,6 +78,10 @@ class Session:
         self.persist = persist or save
         self.stop_event = STOP if stop_event is None else stop_event
         self.replay = replay
+        self.research_enabled = state.get("research_enabled", False)
+        if self.research_enabled and (state.get("mode") not in {"experiment", "replay"} or not state.get("adaptive_enabled")):
+            raise ValueError("Invalid research session")
+        self.plans = {}
         self.regimes = {}
         self.regime_counts = Counter(state.get("regime_counts", {}))
         self.portfolio = Portfolio50.restore(state["portfolio"])
@@ -116,6 +125,15 @@ class Session:
         self.regime_counts[regime.name] += 1
         if self.state.get("adaptive_enabled"):
             d = apply_policy(d, regime, self.state.get("evidence"))
+        if self.research_enabled:
+            self.plans.pop(q.symbol, None)
+            if d.side != "HOLD":
+                plan = research_entry(d, h, now, fee=self.portfolio.params["fee_rate"],
+                                      slippage=self.portfolio.params["slippage"],
+                                      stress_multiplier=STRESS_MULTIPLIER, sample_period=5., max_age=MAX_AGE)
+                d = plan.decision
+                if d.side != "HOLD":
+                    self.plans[q.symbol] = plan
         self.decisions[q.symbol] = (q.event_ms, d)
         self.state["evaluated"] += 1
         self.reasons[d.reason] += 1
@@ -168,8 +186,16 @@ class Session:
                 self.state["close_requested"] or not self.entry_ok(q, d, fill_now)):
             self.clear_pending("confirmation_rejected")
             return
+        kwargs = {"target_pct": TARGET_MOVE}
+        plan = self.plans.get(q.symbol)
+        if self.research_enabled:
+            if plan is None or plan.stop_pct is None or plan.target_pct is None:
+                self.clear_pending("research_plan_missing")
+                return
+            kwargs = {"target_pct": plan.target_pct, "stop_pct": plan.stop_pct,
+                      "exit_policy": "research"}
         e = self.portfolio.open(q.symbol, d.side, float(q.bid), float(q.ask),
-                                ts, fill_now, strategy=d.strategy, target_pct=TARGET_MOVE)
+                                ts, fill_now, strategy=d.strategy, **kwargs)
         self.clear_pending()
         if e:
             self.state["last_position_quote"] = ts
@@ -180,6 +206,8 @@ class Session:
                      signal_quote_time=pending["signal_quote_time"],
                      heuristic_score=d.score, modeled_cost=d.cost,
                      stressed_cost=d.stressed_cost)
+            if self.research_enabled and plan is not None:
+                e.update(research_volatility=plan.volatility, research_reward_cost_ratio=plan.reward_cost_ratio)
             self.event(e)
         else:
             self.reasons[str(self.portfolio.last_reason)] += 1
@@ -225,6 +253,7 @@ class Session:
                         self.event(e)
                         self.history[q.symbol].clear()
                         self.decisions.pop(q.symbol, None)
+                        self.plans.pop(q.symbol, None)
                         self.last_evaluate = now
                 else:
                     self.reasons["position_quote_order"] += 1
@@ -293,6 +322,7 @@ class Session:
                 self.history.clear()
                 self.quotes.clear()
                 self.decisions.clear()
+                self.plans.clear()
                 self.regimes.clear()
                 self.clear_pending("pending_disconnected")
                 self.state["fresh"] = 0
@@ -440,11 +470,19 @@ def session_analytics(state):
     with closing(connect()) as db:
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous50_events'").fetchone():
             rows = db.execute("SELECT payload FROM autonomous50_events WHERE run_id=? ORDER BY seq", (state["id"],))
-            return analyze_trades((json.loads(row[0]) for row in rows),
-                                  fee_rate=params.get("fee_rate", .0005),
-                                  slippage=params.get("slippage", .0002))
-    return analyze_trades([], fee_rate=params.get("fee_rate", .0005),
+            stats = analyze_trades((json.loads(row[0]) for row in rows),
+                                   fee_rate=params.get("fee_rate", .0005),
+                                   slippage=params.get("slippage", .0002))
+            rows = db.execute("SELECT payload FROM autonomous50_events WHERE run_id=? ORDER BY seq", (state["id"],))
+            stats["exit_diagnostics"] = diagnose_exits(json.loads(row[0]) for row in rows)
+            rows = db.execute("SELECT payload FROM autonomous50_events WHERE run_id=? ORDER BY seq", (state["id"],))
+            stats["hourly_exits"] = diagnose_hours((json.loads(row[0]) for row in rows), state.get("started"))
+            return stats
+    stats = analyze_trades([], fee_rate=params.get("fee_rate", .0005),
                           slippage=params.get("slippage", .0002))
+    stats["exit_diagnostics"] = diagnose_exits([])
+    stats["hourly_exits"] = diagnose_hours([], state.get("started"))
+    return stats
 
 
 @router.get("/analytics")
@@ -456,19 +494,55 @@ def analytics():
         return dict(run_id=state["id"], statistics=session_analytics(state))
 
 
+def _report(state):
+    with closing(connect()) as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous50_events'").fetchone():
+            events = db.execute("SELECT payload FROM autonomous50_events WHERE run_id=? ORDER BY seq DESC LIMIT 5000", (state["id"],)).fetchall()
+            state["events"] = [json.loads(r[0]) for r in reversed(events)]
+    state["export_truncated"] = state.get("event_count", 0)>len(state["events"])
+    state["statistics"] = session_analytics(state)
+    return JSONResponse(state, headers={"Content-Disposition": "attachment; filename=autonomous50-report.json"})
+
+
 @router.get("/export")
 def export():
     with LOCK:
         state = status()
         if not state:
             raise HTTPException(404, "No session")
+        return _report(state)
+
+
+@router.get("/runs")
+def recent_runs():
+    with LOCK, closing(connect()) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous50_runs'").fetchone():
+            return []
+        result = []
+        for (payload,) in db.execute("SELECT payload FROM autonomous50_runs ORDER BY id DESC LIMIT 50"):
+            s = json.loads(payload)
+            p = s.get("portfolio", {})
+            result.append(dict(id=s["id"], started=s["started"], status=s.get("status"),
+                               engine_version=s.get("engine_version"), mode=s.get("mode", "experiment"),
+                               policy_mode=s.get("policy_mode", "baseline"), trades=p.get("trades", 0),
+                               net=p.get("realized_net"), balance=p.get("balance"),
+                               has_position=bool(p.get("position"))))
+        return result
+
+
+@router.get("/runs/{run_id}/export")
+def historical_export(run_id: int):
+    with LOCK:
+        current = status()
+        if current.get("id") == run_id:
+            return _report(current)
         with closing(connect()) as db:
-            if db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous50_events'").fetchone():
-                events = db.execute("SELECT payload FROM autonomous50_events WHERE run_id=? ORDER BY seq DESC LIMIT 5000", (state["id"],)).fetchall()
-                state["events"] = [json.loads(r[0]) for r in reversed(events)]
-        state["export_truncated"] = state.get("event_count", 0)>len(state["events"])
-        state["statistics"] = session_analytics(state)
-        return JSONResponse(state, headers={"Content-Disposition": "attachment; filename=autonomous50-report.json"})
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous50_runs'").fetchone():
+                raise HTTPException(404, "No session")
+            row = db.execute("SELECT payload FROM autonomous50_runs WHERE id=?", (run_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "No session")
+        return _report(json.loads(row[0]))
 
 
 def research_evidence(as_of):
@@ -509,7 +583,10 @@ def research():
 
 @router.get("/recordings")
 def recordings():
-    return list_recordings()
+    try:
+        return list_recordings()
+    except (OSError, RecordingError) as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 # At most one bounded replay at a time, with no network or writes to the live journal.
@@ -517,7 +594,7 @@ REPLAY_LOCK = threading.Lock()
 
 
 @router.post("/replay/{record_id}")
-def replay_market(record_id: int, x_autonomous: str=Header(default="")):
+def replay_market(record_id: int, include_research: bool=False, x_autonomous: str=Header(default="")):
     if x_autonomous != "paper-only":
         raise HTTPException(400, "Paper-only confirmation required")
     if not REPLAY_LOCK.acquire(blocking=False):
@@ -526,7 +603,26 @@ def replay_market(record_id: int, x_autonomous: str=Header(default="")):
         with LOCK:
             if WORKER and WORKER.is_alive():
                 raise HTTPException(409, "Stop the live paper session before replay")
-        return compare(record_id)
+        return compare(record_id, include_research=include_research)
+    except RecordingError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    finally:
+        REPLAY_LOCK.release()
+
+
+@router.post("/benchmark")
+def benchmark_market(record_ids: list[int], x_autonomous: str=Header(default="")):
+    if x_autonomous != "paper-only":
+        raise HTTPException(400, "Paper-only confirmation required")
+    if not 1 <= len(record_ids) <= 3 or len(set(record_ids)) != len(record_ids):
+        raise HTTPException(422, "Select 1–3 distinct recordings")
+    if not REPLAY_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "Replay already running")
+    try:
+        with LOCK:
+            if WORKER and WORKER.is_alive():
+                raise HTTPException(409, "Stop the live paper session before replay")
+        return benchmark(record_ids)
     except RecordingError as exc:
         raise HTTPException(422, str(exc)) from exc
     finally:
@@ -536,13 +632,15 @@ def replay_market(record_id: int, x_autonomous: str=Header(default="")):
 @router.post("/control")
 def control(action: Literal["start", "stop", "recover"], minutes: int=30,
             mode: Literal["experiment", "career"]="experiment", adaptive: bool=False,
-            record_market: bool=True,
+            record_market: bool=True, research_enabled: bool=False,
             x_autonomous: str=Header(default="")):
     global WORKER, CURRENT
     if minutes not in (30, 60, 180, 1440):
         raise HTTPException(422, "Unsupported duration")
     if x_autonomous != "paper-only":
         raise HTTPException(400, "Paper-only confirmation required")
+    if action == "start" and research_enabled and (mode != "experiment" or not adaptive):
+        raise HTTPException(422, "Research policy is experimental only and requires adaptive filter")
     with LOCK:
         previous = load()
         if action == "stop":
@@ -571,7 +669,8 @@ def control(action: Literal["start", "stop", "recover"], minutes: int=30,
                 save(previous)
             now = time.time()
             evidence = research_evidence(now) if adaptive else {}
-            state = new_state(minutes, now, mode=mode, adaptive_enabled=adaptive, evidence=evidence)
+            state = new_state(minutes, now, mode=mode, adaptive_enabled=adaptive, evidence=evidence,
+                              research_enabled=research_enabled)
             if previous and state["id"] <= previous["id"]:
                 raise HTTPException(409, "Clock must advance before starting another session")
             if mode == "career":
