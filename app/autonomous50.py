@@ -21,6 +21,9 @@ from .policy55 import classify_regime, apply_policy, evaluate_history
 from .record55 import Recorder, RecordingError, list_recordings, compare, benchmark
 from .entry60 import research_entry
 from .diagnostics60 import diagnose_exits, diagnose_hours
+from .execution85 import scenario
+from .lab85 import run_lab
+from .session85 import review_session
 
 router = APIRouter(prefix="/autonomous")
 log = logging.getLogger(__name__)
@@ -62,7 +65,7 @@ def new_state(minutes, now, *, mode="experiment", adaptive_enabled=False, eviden
                 universe=0, received=0, evaluated=0, fresh=0, reasons={}, ranks=[],
                 events=[], event_count=0, portfolio=Portfolio50().snapshot(), last_quote=None,
                 last_position_quote=None, entry_disabled=False, paper_only=True,
-                engine_version="0.60.0", mode=mode, adaptive_enabled=adaptive_enabled,
+                engine_version="0.85.0", mode=mode, adaptive_enabled=adaptive_enabled,
                 research_enabled=research_enabled,
                 policy_mode="research" if research_enabled else ("adaptive" if adaptive_enabled else "baseline"),
                 evidence=evidence or {}, regime_counts={},
@@ -78,6 +81,9 @@ class Session:
         self.persist = persist or save
         self.stop_event = STOP if stop_event is None else stop_event
         self.replay = replay
+        self.execution_scenario = scenario(state.get("execution_scenario", "standard"))
+        if self.execution_scenario.name != "standard" and (not replay or state.get("mode") != "replay"):
+            raise ValueError("Nonstandard execution is replay only")
         self.research_enabled = state.get("research_enabled", False)
         if self.research_enabled and (state.get("mode") not in {"experiment", "replay"} or not state.get("adaptive_enabled")):
             raise ValueError("Invalid research session")
@@ -151,7 +157,7 @@ class Session:
             return False
         qty = q.ask_qty if d.side == "LONG" else q.bid_qty
         price = q.ask if d.side == "LONG" else q.bid
-        if qty*price < self.portfolio.params["max_notional"]:
+        if qty*price < self.portfolio.params["max_notional"] * self.execution_scenario.liquidity_multiple:
             self.reasons["low_top_liquidity"] += 1
             return False
         return True
@@ -164,6 +170,10 @@ class Session:
             self.clear_pending("pending_expired")
             return
         if q.symbol != pending["symbol"]:
+            return
+        # Fixed additional entry delay only in a replay stress scenario.
+        if now < pending["decision_at"] + self.execution_scenario.entry_delay:
+            self.reasons["scenario_entry_delay"] += 1
             return
         ts = q.event_ms/1000
         # Market timestamp AND actual observed order must follow the decision/exit.
@@ -477,11 +487,13 @@ def session_analytics(state):
             stats["exit_diagnostics"] = diagnose_exits(json.loads(row[0]) for row in rows)
             rows = db.execute("SELECT payload FROM autonomous50_events WHERE run_id=? ORDER BY seq", (state["id"],))
             stats["hourly_exits"] = diagnose_hours((json.loads(row[0]) for row in rows), state.get("started"))
+            stats["session_audit"] = review_session(state, stats)
             return stats
     stats = analyze_trades([], fee_rate=params.get("fee_rate", .0005),
                           slippage=params.get("slippage", .0002))
     stats["exit_diagnostics"] = diagnose_exits([])
     stats["hourly_exits"] = diagnose_hours([], state.get("started"))
+    stats["session_audit"] = review_session(state, stats)
     return stats
 
 
@@ -623,6 +635,30 @@ def benchmark_market(record_ids: list[int], x_autonomous: str=Header(default="")
             if WORKER and WORKER.is_alive():
                 raise HTTPException(409, "Stop the live paper session before replay")
         return benchmark(record_ids)
+    except RecordingError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    finally:
+        REPLAY_LOCK.release()
+
+
+@router.get("/lab")
+def laboratory_page():
+    return FileResponse(Path(__file__).with_name("lab85.html"))
+
+
+@router.post("/lab/run")
+def laboratory(request: dict, x_autonomous: str=Header(default="")):
+    if x_autonomous != "paper-only":
+        raise HTTPException(400, "Paper-only confirmation required")
+    if set(request) != {"train_ids", "validation_ids"}:
+        raise HTTPException(422, "Expected train_ids and validation_ids")
+    if not REPLAY_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "Replay already running")
+    try:
+        with LOCK:
+            if WORKER and WORKER.is_alive():
+                raise HTTPException(409, "Stop the live paper session before research")
+        return run_lab(request["train_ids"], request["validation_ids"])
     except RecordingError as exc:
         raise HTTPException(422, str(exc)) from exc
     finally:

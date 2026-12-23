@@ -23,6 +23,7 @@ from decimal import Decimal, InvalidOperation
 
 from .analytics50 import analyze_trades
 from .market50 import Quote
+from .execution85 import scenario, replay_portfolio
 
 FORMAT = 1
 MIB = 1024 * 1024
@@ -360,7 +361,7 @@ def _time_budget(value, maximum):
 
 
 def replay(record_id, *, adaptive=False, research=False, root=None,
-           evidence=None, max_seconds=None):
+           evidence=None, max_seconds=None, execution_scenario="standard"):
     """Run the same Session logic with a local deterministic clock.
 
     No database, live feed, user career, or global STOP modification. No fills
@@ -372,6 +373,10 @@ def replay(record_id, *, adaptive=False, research=False, root=None,
 
     if type(adaptive) is not bool or type(research) is not bool:
         raise RecordingError("invalid_replay_policy")
+    try:
+        model = scenario(execution_scenario)
+    except ValueError as exc:
+        raise RecordingError(str(exc)) from exc
     if research:
         adaptive = True
     budget = _time_budget(max_seconds, MAX_REPLAY_SECONDS)
@@ -421,7 +426,10 @@ def replay(record_id, *, adaptive=False, research=False, root=None,
             if research:
                 options["research_enabled"] = True
             state = new_state(minutes, now, **options)
-            state.update(status="running", id=rid, universe=universe, deadline=deadline)
+            state.update(status="running", id=rid, universe=universe, deadline=deadline,
+                         execution_scenario=model.name)
+            if model.name != "standard":
+                state["portfolio"] = replay_portfolio(model.name).snapshot()
             session = Session(state, clock=clock, persist=persist, stop_event=stop_event, replay=True)
             for row in rows:
                 # Bound a potentially expensive replay; no silent timeout success.
@@ -511,6 +519,7 @@ def replay(record_id, *, adaptive=False, research=False, root=None,
     }
     result = dict(record_id=rid, adaptive_enabled=adaptive, research_enabled=research, paper_only=True,
                   status=state["status"], complete=coverage_complete,
+                  execution_scenario=model.name, execution_settings=dict(fee_rate=model.fee_rate, slippage=model.slippage, entry_delay=model.entry_delay, liquidity_multiple=model.liquidity_multiple),
                   coverage=dict(**counters, disconnects=disconnects,
                                 clock_regressions=clock_regressions,
                                 recording_complete=original_complete,
@@ -606,7 +615,7 @@ def _compact_result(result):
     """No raw quote data or replay event arrays in cohort reports."""
     fields = ("record_id", "status", "reason", "complete", "paper_only", "adaptive_enabled",
               "research_enabled", "started", "deadline", "source_finished_at", "source_mode",
-              "source_engine", "coverage", "net_components")
+              "source_engine", "coverage", "net_components", "execution_scenario", "execution_settings")
     compact = {k: result[k] for k in fields if k in result}
     if "statistics" in result:
         compact["statistics"] = {"overall": result["statistics"]["overall"],
