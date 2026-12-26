@@ -63,6 +63,13 @@ def restore(source,folder):
             tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if 'demo_lock' in tables:
                 db.execute('UPDATE demo_lock SET enabled=0')
+            if 'demo110_state' in tables:
+                row=db.execute('SELECT payload FROM demo110_state WHERE id=1').fetchone()
+                if row:
+                    obj=json.loads(row[0])
+                    obj['mode']='paused'
+                    obj['halt']='Восстановленная база: нужна ручная сверка Demo'
+                    db.execute('UPDATE demo110_state SET payload=? WHERE id=1',(json.dumps(obj),))
             if 'paper_state' in tables:
                 row=db.execute('SELECT payload FROM paper_state WHERE id=1').fetchone()
                 if row:
