@@ -2,7 +2,7 @@
 from collections import deque, defaultdict
 from dataclasses import dataclass
 from threading import RLock, Thread, Event
-from math import isfinite
+from math import isfinite, sqrt
 import json
 import re
 import time
@@ -60,13 +60,14 @@ class Hub:
         self.books={}
         self.fast={}
         self.history=defaultdict(lambda:deque(maxlen=72))
-        self.fast_history=defaultdict(lambda:deque(maxlen=45))
+        self.fast_history=defaultdict(lambda:deque(maxlen=305))
         self.depth={}
         self.flow=defaultdict(lambda:deque(maxlen=24))
         self.flow_ids={}
         self.marks={}
         self.info={k:dict(connected=False,events=0,rejected=0,reconnects=0,last=0) for k in ("broad","depth","market")}
         self.last_rotate=0
+        self.rotations=0
 
     def set_universe(self, symbols):
         checked=frozenset(s for s in symbols if SYMBOL.fullmatch(s))
@@ -83,7 +84,7 @@ class Hub:
         with self.lock:
             # Prioritise own open positions and keep watchlist stable for warmup.
             active=tuple(sorted(set(active)&self.universe))
-            if self.focus and stamp-self.last_rotate<90000 and set(active)<=set(self.focus):
+            if self.focus and stamp-self.last_rotate<180000 and set(active)<=set(self.focus):
                 return self.focus
             rank=[]
             for s,b in self.books.items():
@@ -93,19 +94,32 @@ class Hub:
                 move=abs(b.mid/((h[0][1]+h[0][2])/2)-1) if len(h)>=2 else 0
                 liquidity=min(b.bid*b.bid_qty,b.ask*b.ask_qty)
                 if liquidity>=100:
-                    rank.append((move,liquidity,s))
+                    rank.append((move*sqrt(min(liquidity,100000)/100),liquidity,s))
             top=[x[2] for x in sorted(rank,reverse=True) if x[2] not in active]
-            new=tuple(sorted((list(active)+top)[:FOCUS_LIMIT]))
+            # Keep up to 18 liquid existing symbols; rotate at most six slots.
+            stable=[s for s in top if s in self.focus][:max(0,18-len(active))]
+            additions=[s for s in top if s not in stable and s not in self.focus]
+            remaining=[s for s in top if s not in stable and s not in additions]
+            new=tuple(sorted((list(active)+stable+additions+remaining)[:FOCUS_LIMIT]))
             self.last_rotate=stamp
             if new!=self.focus:
-                self.focus=new;self.generation+=1
-                self.fast.clear();self.fast_history.clear();self.depth.clear();self.flow.clear();self.flow_ids.clear()
+                self.focus=new;self.generation+=1;self.rotations+=1
+                for cache in (self.fast,self.fast_history,self.depth,self.flow,self.flow_ids):
+                    for sym in set(cache)-set(new):cache.pop(sym,None)
+                # Prevent new entries until both new subscriptions reconnect.
+                self.info["depth"]["connected"]=False
+                self.info["market"]["connected"]=False
             return self.focus
 
-    def reset(self, route):
+    def reset(self, route, planned=False):
         with self.lock:
             self.info[route]["connected"]=False
+            if planned:
+                self.info[route]["planned"]=self.info[route].get("planned",0)+1
+                self.info[route]["last"]=0
+                return
             self.info[route]["reconnects"]+=1
+            self.info[route]["last"]=0
             if route=="broad":
                 self.books.clear();self.history.clear()
             elif route=="depth":
@@ -207,7 +221,7 @@ class Hub:
     def status(self):
         with self.lock:
             return dict(eligible=len(self.universe),observed=len(self.books),focus=list(self.focus),
-                        streams={k:dict(v) for k,v in self.info.items()})
+                        rotations=self.rotations, streams={k:dict(v) for k,v in self.info.items()})
 
 
 def url(route,focus):
@@ -251,7 +265,10 @@ class Feeds:
                 self.stop.wait(1);continue
             try:
                 with connect(url(route,focus),proxy=None,open_timeout=8,close_timeout=1,max_size=2**20,max_queue=32,ping_interval=20,ping_timeout=20,compression=None) as ws:
-                    with self.hub.lock:self.hub.info[route]["connected"]=True
+                    with self.hub.lock:
+                        if route!="broad" and generation!=self.hub.generation:
+                            continue
+                        self.hub.info[route]["connected"]=True
                     opened=time.monotonic()
                     last=opened
                     while not self.stop.is_set() and time.monotonic()-opened<23*3600:
@@ -266,5 +283,5 @@ class Feeds:
                 self.hub.reset(route)
                 self.stop.wait(delay);delay=min(60,delay*2)
             else:
-                self.hub.reset(route)
+                self.hub.reset(route,planned=route!="broad" and generation!=self.hub.generation)
                 self.stop.wait(1)
