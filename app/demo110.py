@@ -298,16 +298,17 @@ class Engine:
 
     def status(self):
         s=state()
-        rows=trades(False,100)
+        all_rows=trades(False)
+        rows=all_rows[:100]
         totals={}
-        for t in trades(False):
+        for t in all_rows:
             if t.get("net") is not None:
                 z=totals.setdefault(t["strategy"],dict(count=0,wins=0,net=D(0)))
                 pnl=num(t["net"]); z["count"]+=1; z["wins"]+=int(pnl>0); z["net"]+=pnl
         net=sum((z["net"] for z in totals.values()),D(0))
         review={}
         for k in totals:
-            series=sorted((t for t in trades(False) if t.get("net") is not None and t["strategy"]==k),key=lambda t:t["opened"])
+            series=sorted((t for t in all_rows if t.get("net") is not None and t["strategy"]==k),key=lambda t:t["opened"])
             if len(series)<40:
                 review[k]={"status":"insufficient_samples","n":len(series)}
                 continue
@@ -381,6 +382,8 @@ class Engine:
                       quantity=fmt(abs(amount)),reduceOnly="true",newClientOrderId=t["exit_id"],
                       newOrderRespType="RESULT")
         require(result.get("clientOrderId")==t["exit_id"] and result.get("status")=="FILLED","Сверка закрытия")
+        t["exit_ack_ms"]=now()
+        save(t,"closing",reason)
 
     def protect(self,pair,t):
         for suffix,kind in (("stop","STOP_MARKET"),("target","TAKE_PROFIT_MARKET")):
@@ -404,6 +407,7 @@ class Engine:
         t["filled"]=fmt(filled)
         t["entry"]=fmt(num(r["avgPrice"]))
         t["entry_order"]=str(r["orderId"])
+        t["entry_ack_ms"]=now()
         save(t,"filled","Вход подтверждён; ставим защиту")
         try:
             entry=num(t["entry"])
@@ -412,6 +416,8 @@ class Engine:
                     and t["direction"]*(entry-num(t["stop"]))>0 and t["direction"]*(num(t["target"])-entry)>0,
                     "FOK вне расчётных границ")
             self.protect(pair,t)
+            t["protected_ms"]=now()
+            save(t,"protected","SL / TP подтверждены")
         except Exception:
             self.close_position(pair,t,filled,"Авария установки защиты")
             raise
@@ -564,12 +570,23 @@ class Engine:
         q=public("ticker/bookTicker",symbol=sym)
         m=public("premiumIndex",symbol=sym)
         require(abs((num(q["bidPrice"])+num(q["askPrice"]))/2/original-1)<=D(".001"),"Цена ушла от сигнала")
+        d=self.revalidate_signal(sym,d,fee,abs(num(m["lastFundingRate"])))
         fresh=make_plan(sym,self.meta[sym],q,m,d,fee,abs(num(m["lastFundingRate"])),min(room,new_room),maintenance,max_lev,min(maximum,num(cfg[0]["maxNotionalValue"])))
         require(fresh["leverage"]==t["leverage"],"Изменилось допустимое плечо")
         t=fresh
         require(not self.stop_entries.is_set(),"Входы остановлены")
         require(now()-latest["at"]<=15000,"Снимок счёта устарел")
+        self.finalize_plan(t,d)
         self.enter(pair,t)
+
+    def revalidate_signal(self,sym,d,fee,funding):
+        return d
+
+    def finalize_plan(self,t,d):
+        pass
+
+    def on_snapshot(self,s,snap,active):
+        pass
 
     def cycle(self):
         s=state()
@@ -639,6 +656,10 @@ class Engine:
         if s.get("halt"):
             s["mode"]="closing"
         put_state(s)
+        try:
+            self.on_snapshot(s,snap,active)
+        except Exception as exc:
+            log.warning("Optional telemetry failed: %s",type(exc).__name__)
         errors=[]
         for t in active:
             try:
@@ -701,4 +722,9 @@ def control_route(action:str,request:Request):
 page=APIRouter()
 @page.get("/demo110",include_in_schema=False)
 def dashboard():
+    return FileResponse(Path(__file__).with_name("demo120.html"),media_type="text/html")
+
+
+@page.get("/demo110/legacy",include_in_schema=False)
+def legacy_dashboard():
     return FileResponse(Path(__file__).with_name("demo110.html"),media_type="text/html")
