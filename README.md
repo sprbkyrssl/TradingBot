@@ -1,3 +1,7 @@
+# Binance Quant AI 1.3.0 · Intelligent Trading Engine
+
+Независимые окна, стабильный фокус, диагностика причин, теневые альтернативы и статистика по версиям. Demo candidate; [аудит, установка и приёмка](docs/release130.md). История и прежний исполнитель сохранены.
+
 # Binance Quant AI 1.2.0 · Adaptive Scalping Engine
 
 [Документация, установка и приёмка 1.2.0](docs/release120.md) · http://127.0.0.1:8000/demo120. Только Binance Demo; проверка живых WebSocket и сделок на Ubuntu обязательна. Старая история сохранена.

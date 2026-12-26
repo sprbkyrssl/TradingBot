@@ -9,13 +9,14 @@ from decimal import Decimal as D
 import json
 import time
 import threading
+import resource
 from pathlib import Path
 from math import isfinite
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from . import demo110 as base, testnet as demo, strategies50, stream120
+from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130
 from .history import connect
 
 PROFILES={
@@ -29,6 +30,7 @@ MAX_STREAK=5
 
 def schema(db):
     db.execute("CREATE TABLE IF NOT EXISTS demo120_settings(id INTEGER PRIMARY KEY CHECK(id=1), profile TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS demo130_shadow(start INTEGER,stamp INTEGER,symbol TEXT,strategy TEXT,side TEXT,net REAL,outcome TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS demo120_equity(bucket INTEGER PRIMARY KEY, stamp INTEGER NOT NULL, equity TEXT NOT NULL, used TEXT NOT NULL)")
 
 
@@ -128,17 +130,22 @@ class Engine(base.Engine):
         self.last_cycle_ms=0
         self._status_cache=None
         self._cache_at=0
+        self.shadow=intelligence130.Shadow()
+        self.reason_totals=Counter()
+        self._cpu_sample=(time.monotonic(),time.process_time())
+        self.cpu_pct=0.
 
     def select_profile(self,profile):
         base.require(profile in PROFILES,"Неизвестный профиль")
         with base.old.engine.lock,self.lock,base.process_lock():
             s=base.state()
             base.require(not base.trades() and (not s or s["mode"] not in ("running","closing")),"Поставьте на паузу и завершите сверку позиций")
-            set_profile(profile);self.profile=profile;self._cache_at=0
+            set_profile(profile);self.profile=profile;self.shadow.pending.clear();self._cache_at=0
         return self.status()
 
     def control(self, action):
         self.profile=get_profile()
+        if action in ("pause","close"):self.shadow.pending.clear()
         result=super().control(action)
         self._cache_at=0
         return self.status()
@@ -156,49 +163,70 @@ class Engine(base.Engine):
         existing={t["symbol"] for t in active}
         direction_used={i:sum((D(t["reserved"]) for t in active if t["direction"]==i),D(0)) for i in (-1,1)}
         recent={t["symbol"] for t in journal if stamp-t.get("closed",t.get("updated",t["opened"]))<PROFILES[self.profile]["cooldown"]*1000}
-        candidates=[]
+        candidates=[];evaluations={};symbol_reasons={}
         for sym,r in rows.items():
-            d=signal(r,self.profile,stamp)
+            e=intelligence130.evaluate(r,self.profile,stamp,base.FEE_FLOOR,base.SLIP)
+            evaluations[sym]=e;d=e.decision
+            symbol_reasons[sym]=d.reason
             if d.side=="HOLD":diagnostics[d.reason]+=1;continue
-            if sym in existing or sym in recent:diagnostics["active_or_cooldown"]+=1;continue
+            if sym in existing or sym in recent:diagnostics["active_or_cooldown"]+=1;symbol_reasons[sym]="active_or_cooldown";continue
             if direction_used[1 if d.side=="LONG" else -1]>=base.WORK/2-base.MIN_MARGIN:
-                diagnostics["direction_concentration"]+=1;continue
+                diagnostics["direction_concentration"]+=1;symbol_reasons[sym]="direction_concentration";continue
             candidates.append((d.score,sym,r,d))
         candidates.sort(key=lambda x:x[0],reverse=True)
         h=self.hub.status()
+        self.reason_totals.update(diagnostics)
         self.stats=dict(eligible=h["eligible"],observed=h["observed"],focus=len(rows),
           candidates=len(candidates),regime="no_edge" if not candidates else "confirmed_flow",
           longs=sum(x[3].side=="LONG" for x in candidates),shorts=sum(x[3].side=="SHORT" for x in candidates),
-          reasons=dict(diagnostics),at=stamp,watchlist=[dict(symbol=k,spread=(v["book"].ask-v["book"].bid)/v["book"].mid if v["book"] else None,depth=v["depth"],flow=v["flow"],
-                    signal=next((x[3].side for x in candidates if x[1]==k),"HOLD")) for k,v in rows.items()])
+          reasons=dict(diagnostics),reason_totals=dict(self.reason_totals),at=stamp,watchlist=[dict(symbol=k,spread=(v["book"].ask-v["book"].bid)/v["book"].mid if v["book"] else None,depth=v["depth"],flow=v["flow"],
+                    reason=symbol_reasons[k],regime=evaluations[k].regime,details=list(evaluations[k].details),signal=next((x[3].side for x in candidates if x[1]==k),"HOLD")) for k,v in rows.items()])
         if not all(h["streams"][k]["connected"] and stamp-h["streams"][k]["last"]<=15000 for k in ("broad","depth","market")):
+            self.shadow.pending.clear()
             self.stats["reasons"]["stream_not_ready"]=1
             self.message="Ожидание свежих данных всех WebSocket-потоков";return
+        try:
+            completed=self.shadow.update(rows,evaluations,stamp)
+            if completed:
+                with closing(connect()) as db,db:
+                    schema(db)
+                    db.executemany("INSERT INTO demo130_shadow VALUES(?,?,?,?,?,?,?)",completed)
+                    db.execute("DELETE FROM demo130_shadow WHERE rowid NOT IN (SELECT rowid FROM demo130_shadow ORDER BY rowid DESC LIMIT 10000)")
+        except Exception:
+            base.log.warning("Optional shadow telemetry unavailable")
         if block:
             self.stats["reasons"][block]=1;self.message="Входы временно ограничены: "+block;return
         if not candidates:
             self.message="WebSocket: прогрев / ожидание преимущества после расходов";return
         # A single signed writer and one intent per risk cycle. Several positions
         # may coexist. No parallel reservation race or mandatory trade quota.
-        _,sym,r,d=candidates[0]
-        try:
-            self.prepare_entry(pair,s,snap,active,min(room,D(PROFILES[self.profile]["margin"])),direction_used,sym,r["book"].wire(),r["mark"],d,abs(D(r["mark"]["lastFundingRate"])))
-            self.message="Demo-вход обработан"
-        except HTTPException as exc:
-            if exc.status_code!=409 or base.trades()!=active:raise
-            diagnostics[str(exc.detail)]+=1;self.stats["reasons"]=dict(diagnostics)
-            self.message="Вход отклонён при сверке актуального сигнала"
+        # Try another candidate only after a pre-intent refusal. A persisted
+        # intent (including unfilled FOK) changes the journal; never retry it.
+        for _,sym,r,d in candidates[:3]:
+            before=base.trades(False,1)
+            try:
+                self.prepare_entry(pair,s,snap,active,min(room,D(PROFILES[self.profile]["margin"])),direction_used,sym,r["book"].wire(),r["mark"],d,abs(D(r["mark"]["lastFundingRate"])))
+                self.message="Demo-вход обработан";return
+            except HTTPException as exc:
+                if exc.status_code!=409 or base.trades()!=active or base.trades(False,1)!=before:raise
+                diagnostics[str(exc.detail)]+=1
+                self.reason_totals[str(exc.detail)]+=1
+                self.stats["reasons"]=dict(diagnostics)
+                for item in self.stats["watchlist"]:
+                    if item["symbol"]==sym:item["reason"]=str(exc.detail)
+        self.message="Вход отклонён при сверке актуального сигнала"
 
     def revalidate_signal(self,sym,d,fee,funding):
         stamp=base.now()
         status=self.hub.status()
         base.require(all(status["streams"][k]["connected"] and stamp-status["streams"][k]["last"]<=15000 for k in ("broad","depth","market")),"WebSocket отключился")
-        fresh=signal(self.hub.view(stamp).get(sym),self.profile,stamp,fee,funding)
+        fresh=intelligence130.evaluate(self.hub.view(stamp).get(sym),self.profile,stamp,fee,base.SLIP,funding).decision
         base.require(fresh.side==d.side and fresh.strategy==d.strategy,"Сигнал изменился до отправки")
         return fresh
 
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
+        t["engine_version"]="1.3.0"
         t["signal_checked_ms"]=base.now()
         if self.profile!="adaptive" or d.strategy=="scalping":
             t["expires"]=min(t["expires"],t["opened"]+PROFILES[self.profile]["hold"]*1000)
@@ -247,7 +275,18 @@ class Engine(base.Engine):
             losses=sum(D(t["net"])<0 for t in settled)
             durations=[max(0,t["closed"]-t["opened"]) for t in settled if "closed" in t]
             latencies=[t["entry_ack_ms"]-t["opened"] for t in ledger[:500] if "entry_ack_ms" in t and t["entry_ack_ms"]>=t["opened"]]
-            result.update(version="1.2.0",profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            versions={};loss_reasons=Counter()
+            for t in settled:
+                if D(t["net"])<0:loss_reasons[t.get("exit_reason") or t.get("note") or "unknown"]+=1
+                v=t.get("engine_version","1.2.0" if "profile" in t else "1.1.0")
+                a=versions.setdefault(v,dict(count=0,wins=0,net=D(0),fees=D(0)))
+                a["count"]+=1;a["wins"]+=D(t["net"])>0;a["net"]+=D(t["net"]);a["fees"]+=D(t.get("fees","0"))
+            for a in versions.values():
+                a["net"]=str(a["net"]);a["fees"]=str(a["fees"])
+            with closing(connect()) as db:
+                schema(db)
+                shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
+            result.update(version="1.3.0",versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
@@ -255,6 +294,8 @@ class Engine(base.Engine):
                 positions=self.position_view,cycle_ms=self.last_cycle_ms,profile_settings=PROFILES[get_profile()])
             self._status_cache=dict(result);self._cache_at=stamp
         result["streams"]=self.hub.status()
+        result["resources"]=dict(cpu_pct=self.cpu_pct,peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024)
+        result["shadow_pending"]=len(self.shadow.pending)
         return result
 
     def tick(self):
@@ -262,6 +303,10 @@ class Engine(base.Engine):
         self.profile=get_profile()
         super().tick()
         self.last_cycle_ms=int((time.monotonic()-start)*1000)
+        t,c=time.monotonic(),time.process_time()
+        prev_t,prev_c=self._cpu_sample
+        self.cpu_pct=round(100*(c-prev_c)/max(.001,t-prev_t),1)
+        self._cpu_sample=(t,c)
         self._cache_at=0
 
     def monitor(self,stop):
@@ -300,6 +345,7 @@ def profile(profile:str,request:Request):
         raise HTTPException(403,"Требуется подтверждение Demo")
     return engine.select_profile(profile)
 
+@page.get("/demo130",include_in_schema=False)
 @page.get("/demo120",include_in_schema=False)
 def dashboard():
     return FileResponse(Path(__file__).with_name("demo120.html"),media_type="text/html")
