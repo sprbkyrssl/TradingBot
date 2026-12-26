@@ -96,7 +96,7 @@ def _send(method, route, pair, params=None, *, expect_list=False):
             if response.status!=200:
                 fail('Testnet отклонил запрос. Проверьте права демосчёта и параметры.',502)
             data=json.loads(response.read(4000000))
-            if not isinstance(data, list if expect_list else dict) or (not expect_list and 'code' in data and not (method=='DELETE' and str(data['code'])=='200')):
+            if not isinstance(data, list if expect_list else dict) or (not expect_list and 'code' in data and not (str(data['code'])=='200' and (method=='DELETE' or (method=='POST' and route=='/fapi/v1/marginType')))):
                 fail('Неожиданный ответ Testnet',502)
             return data
     except (OSError,http.client.HTTPException,ValueError):
@@ -131,6 +131,9 @@ def control(mode:Literal['enable','stop']):
     from .execution import engine
     with engine.lock:
         if mode == 'stop':
+            from . import demo110
+            if demo110.engaged():
+                fail('Сначала остановите Demo v1.1 и завершите сверку',409)
             engine.disable()
         with closing(connect()) as db,db:
             schema(db)
@@ -141,7 +144,9 @@ def control(mode:Literal['enable','stop']):
 @router.get('/status')
 def status():
     from .execution import engine
-    return dict(host=HOST, enabled=enabled(), real_trading=False, execution=engine.running,
+    from . import demo110
+    return dict(host=HOST, enabled=enabled(), real_trading=False, execution=engine.running or demo110.engaged(),
+                demo110="/demo110",
                 automation=engine.status(), cap=str(CAP))
 
 
@@ -216,7 +221,8 @@ def preflight():
     from . import demo_risk
     with engine.lock:
         require_on()
-        if engine.running or engine.flatten or records():
+        from . import demo110
+        if demo110.engaged() or engine.running or engine.flatten or records():
             fail('Остановите исполнение Demo и завершите сверку позиций', 409)
         pair = credentials()
         mode = signed(MODE, pair)

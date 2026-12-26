@@ -214,6 +214,9 @@ class Engine:
     def start(self, flatten=False):
         with self.lock:
             demo.require_on()
+            from . import demo110
+            if not flatten and demo110.state() is not None:
+                demo.fail("Demo v1.1 уже создан; используйте /demo110",409)
             if self.flatten and not flatten:
                 demo.fail('Дождитесь завершения выхода', 409)
             if self.running and not flatten:

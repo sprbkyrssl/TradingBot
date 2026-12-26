@@ -22,14 +22,14 @@ from .scanner import router as scanner_router
 from .history import router as history_router
 
 from contextlib import asynccontextmanager
-from . import paper, execution, hour, autonomous50
+from . import paper, execution, hour, autonomous50, demo110
 
 
 @asynccontextmanager
 async def lifespan(app):
     stop=paper.threading.Event()
     workers=[paper.threading.Thread(target=f,args=(stop,),daemon=True)
-             for f in [paper.analysis,paper.monitor,execution.engine.monitor]]
+             for f in [paper.analysis,paper.monitor,execution.engine.monitor,demo110.engine.monitor]]
     app.state.workers=workers
     for thread in workers:
         thread.start()
@@ -44,7 +44,9 @@ async def lifespan(app):
 
 logging.basicConfig(level=os.getenv("BQA_LOG_LEVEL", "INFO").upper())
 log = logging.getLogger("bqa")
-app = FastAPI(title="Binance Quant AI · Public data", version="1.0.0",lifespan=lifespan)
+app = FastAPI(title="Binance Quant AI · Public data", version="1.1.0",lifespan=lifespan)
+app.include_router(demo110.router)
+app.include_router(demo110.page)
 app.include_router(hour.router)
 app.include_router(autonomous50.router)
 app.include_router(paper.router)
@@ -101,7 +103,7 @@ def health():
             activity=paper.activity(paper.load()[1],paper.now_ms())
         except (ValueError,sqlite3.Error):
             log.warning('Paper activity unavailable')
-    return dict(activity=activity,status='ok' if alive==3 else 'degraded',pid=os.getpid(),workers=alive,
+    return dict(activity=activity,status='ok' if alive==4 else 'degraded',pid=os.getpid(),workers=alive,
                 backup_ms=int(latest*1000) if latest else None, trading=False,mode='public_read_only')
 
 
