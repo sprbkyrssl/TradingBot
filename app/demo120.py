@@ -1,0 +1,305 @@
+"""Adaptive Scalping Engine. One journal/one signed execution worker.
+
+Public streams produce signals independently; only v1.1's guarded execution
+path, with a fresh signal veto, can place an order. No live endpoint or key.
+"""
+from collections import Counter
+from contextlib import closing
+from decimal import Decimal as D
+import json
+import time
+import threading
+from pathlib import Path
+from math import isfinite
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
+
+from . import demo110 as base, testnet as demo, strategies50, stream120
+from .history import connect
+
+PROFILES={
+    "adaptive":dict(interval=10,cooldown=60,max_attempts=3,margin=100,window=15,hold=120,net_goal=".20",edge=.0005),
+    "scalping":dict(interval=8,cooldown=30,max_attempts=5,margin=35,window=10,hold=60,net_goal=".10",edge=.0005),
+    "turbo":dict(interval=6,cooldown=15,max_attempts=8,margin=25,window=6,hold=30,net_goal=".10",edge=.0006),
+}
+FEE_HOUR=D(15)
+MAX_STREAK=5
+
+
+def schema(db):
+    db.execute("CREATE TABLE IF NOT EXISTS demo120_settings(id INTEGER PRIMARY KEY CHECK(id=1), profile TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS demo120_equity(bucket INTEGER PRIMARY KEY, stamp INTEGER NOT NULL, equity TEXT NOT NULL, used TEXT NOT NULL)")
+
+
+def get_profile():
+    with closing(connect()) as db:
+        schema(db)
+        row=db.execute("SELECT profile FROM demo120_settings WHERE id=1").fetchone()
+        return row[0] if row and row[0] in PROFILES else "adaptive"
+
+
+def set_profile(profile):
+    with closing(connect()) as db,db:
+        schema(db)
+        db.execute("INSERT OR REPLACE INTO demo120_settings VALUES(1,?)",(profile,))
+
+
+def equity_series(hours=24):
+    cut=base.now()-hours*3600000
+    # At most 600 points. Downsampling uses the last genuine snapshot in each bucket.
+    period=max(1,hours*60//500+1)*60000
+    with closing(connect()) as db:
+        schema(db)
+        rows=db.execute("""SELECT stamp,equity,used FROM demo120_equity
+            WHERE stamp IN (SELECT MAX(stamp) FROM demo120_equity WHERE stamp>=? GROUP BY stamp / ?) ORDER BY stamp""",(cut,period))
+        return [dict(time=t,equity=float(e),used=float(u)) for t,e,u in rows]
+
+
+def hold(reason,cost=0.):
+    return strategies50.Decision("HOLD","",0.,0.,cost,reason,cost,0.)
+
+
+def signal(row,profile,stamp,fee=base.FEE_FLOOR,funding=None):
+    """Observed price displacement + depth/flow confirmation, not a probability."""
+    if not row or not row["book"] or not row["mark"]:return hold("stale_stream")
+    b=row["book"];depth=row["depth"];flow=row["flow"]
+    if depth is None or flow is None:return hold("warming_flow")
+    if not all(isfinite(float(x)) for x in (depth,flow)):return hold("invalid_flow")
+    if not 0<=stamp-b.stamp<=stream120.FRESH_MS:return hold("stale_stream")
+    spread=(b.ask-b.bid)/b.mid
+    if spread>.001:return hold("wide_spread")
+    fund=abs(float(row["mark"]["lastFundingRate"])) if funding is None else abs(float(funding))
+    cost=spread+2*1.25*(float(fee)+float(base.SLIP))+fund
+    p=PROFILES[profile];now=stamp/1000
+    w=[x for x in row["samples"] if now-p["window"]<=x[0]<=now]
+    if len(w)<(5 if profile=="turbo" else 8) or w[-1][0]-w[0][0]<p["window"]*.65 or any(not 0<y[0]-x[0]<=3 for x,y in zip(w,w[1:])):
+        return hold("warming_price",cost)
+    # Adaptive preserves old four research strategies on fresh 1s observations.
+    # Fast modes use a bounded, signed displacement hypothesis.
+    old=None
+    if profile=="adaptive":
+        old=strategies50.evaluate(row["samples"],now,fee=float(fee)+fund/2,
+          slippage=float(base.SLIP),max_spread=.001,edge_buffer=p["edge"],max_age=3,
+          sample_period=1,stress_multiplier=1.25)
+        if old.reason=="conflicting_signals":return hold("conflicting_signals",cost)
+    mid=lambda x:(x[1]+x[2])/2
+    move=mid(w[-1])/mid(w[0])-1
+    last=mid(w[-1])/mid(w[-3])-1
+    if old and old.side!="HOLD":
+        side=old.side;gross=min(.025,old.gross_move)
+    else:
+        if move*last<=0:return hold("no_momentum",cost)
+        side="LONG" if move>0 else "SHORT";gross=min(.012,abs(move))
+    direction=1 if side=="LONG" else -1
+    if direction*depth<.12 or direction*flow<.15:return hold("flow_conflict",cost)
+    if gross<=cost+p["edge"]:return hold("cost_buffer",cost)
+    return strategies50.Decision(side,old.strategy if old and old.side!="HOLD" else "scalping",
+        gross-cost,gross,cost,"candidate",cost,gross-cost)
+
+
+def admission(rows,profile,stamp):
+    p=PROFILES[profile]
+    recent=[t for t in rows if 0<=stamp-t["opened"]<60000]
+    if len(recent)>=p["max_attempts"]:return "order_rate"
+    if sum((D(str(t.get("fees","0"))) for t in rows if 0<=stamp-t.get("closed",0)<3600000),D(0))>=FEE_HOUR:
+        return "hourly_fee_budget"
+    filled=sorted((t for t in rows if t.get("net") is not None),key=lambda t:t.get("closed",0),reverse=True)
+    if len(filled)>=MAX_STREAK and all(D(t["net"])<0 for t in filled[:MAX_STREAK]) and stamp-filled[0]["closed"]<300000:
+        return "loss_streak_cooldown"
+    return None
+
+
+def net_exit(t,book,stamp):
+    if not book or not 0<=stamp-book.stamp<=stream120.FRESH_MS:return None
+    entry=D(t["entry"]);qty=D(t.get("filled",t["qty"]))
+    price=D(str(book.bid if t["direction"]==1 else book.ask))
+    gross=t["direction"]*(price-entry)*qty
+    return gross-max(entry,price)*qty*D(t["cost"])
+
+
+class Engine(base.Engine):
+    def __init__(self):
+        super().__init__()
+        self.hub=stream120.Hub()
+        self.feeds=stream120.Feeds(self.hub)
+        self.profile="adaptive"
+        self.position_view=[]
+        self.last_cycle_ms=0
+        self._status_cache=None
+        self._cache_at=0
+
+    def select_profile(self,profile):
+        base.require(profile in PROFILES,"Неизвестный профиль")
+        with base.old.engine.lock,self.lock,base.process_lock():
+            s=base.state()
+            base.require(not base.trades() and (not s or s["mode"] not in ("running","closing")),"Поставьте на паузу и завершите сверку позиций")
+            set_profile(profile);self.profile=profile;self._cache_at=0
+        return self.status()
+
+    def control(self, action):
+        self.profile=get_profile()
+        result=super().control(action)
+        self._cache_at=0
+        return self.status()
+
+    def scan(self,pair,s,snap,active,room):
+        stamp=base.now()
+        if not self.meta or stamp-self.meta_at>180000:
+            self.meta=base.universe(base.public("exchangeInfo"));self.meta_at=stamp
+            self.hub.set_universe(self.meta)
+        self.feeds.start()
+        self.hub.rotate([t["symbol"] for t in active],stamp)
+        rows=self.hub.view(stamp);diagnostics=Counter()
+        journal=base.trades(False,1500)
+        block=admission(journal,self.profile,stamp)
+        existing={t["symbol"] for t in active}
+        direction_used={i:sum((D(t["reserved"]) for t in active if t["direction"]==i),D(0)) for i in (-1,1)}
+        recent={t["symbol"] for t in journal if stamp-t.get("closed",t.get("updated",t["opened"]))<PROFILES[self.profile]["cooldown"]*1000}
+        candidates=[]
+        for sym,r in rows.items():
+            d=signal(r,self.profile,stamp)
+            if d.side=="HOLD":diagnostics[d.reason]+=1;continue
+            if sym in existing or sym in recent:diagnostics["active_or_cooldown"]+=1;continue
+            if direction_used[1 if d.side=="LONG" else -1]>=base.WORK/2-base.MIN_MARGIN:
+                diagnostics["direction_concentration"]+=1;continue
+            candidates.append((d.score,sym,r,d))
+        candidates.sort(key=lambda x:x[0],reverse=True)
+        h=self.hub.status()
+        self.stats=dict(eligible=h["eligible"],observed=h["observed"],focus=len(rows),
+          candidates=len(candidates),regime="no_edge" if not candidates else "confirmed_flow",
+          longs=sum(x[3].side=="LONG" for x in candidates),shorts=sum(x[3].side=="SHORT" for x in candidates),
+          reasons=dict(diagnostics),at=stamp,watchlist=[dict(symbol=k,spread=(v["book"].ask-v["book"].bid)/v["book"].mid if v["book"] else None,depth=v["depth"],flow=v["flow"],
+                    signal=next((x[3].side for x in candidates if x[1]==k),"HOLD")) for k,v in rows.items()])
+        if not all(h["streams"][k]["connected"] and stamp-h["streams"][k]["last"]<=15000 for k in ("broad","depth","market")):
+            self.stats["reasons"]["stream_not_ready"]=1
+            self.message="Ожидание свежих данных всех WebSocket-потоков";return
+        if block:
+            self.stats["reasons"][block]=1;self.message="Входы временно ограничены: "+block;return
+        if not candidates:
+            self.message="WebSocket: прогрев / ожидание преимущества после расходов";return
+        # A single signed writer and one intent per risk cycle. Several positions
+        # may coexist. No parallel reservation race or mandatory trade quota.
+        _,sym,r,d=candidates[0]
+        try:
+            self.prepare_entry(pair,s,snap,active,min(room,D(PROFILES[self.profile]["margin"])),direction_used,sym,r["book"].wire(),r["mark"],d,abs(D(r["mark"]["lastFundingRate"])))
+            self.message="Demo-вход обработан"
+        except HTTPException as exc:
+            if exc.status_code!=409 or base.trades()!=active:raise
+            diagnostics[str(exc.detail)]+=1;self.stats["reasons"]=dict(diagnostics)
+            self.message="Вход отклонён при сверке актуального сигнала"
+
+    def revalidate_signal(self,sym,d,fee,funding):
+        stamp=base.now()
+        status=self.hub.status()
+        base.require(all(status["streams"][k]["connected"] and stamp-status["streams"][k]["last"]<=15000 for k in ("broad","depth","market")),"WebSocket отключился")
+        fresh=signal(self.hub.view(stamp).get(sym),self.profile,stamp,fee,funding)
+        base.require(fresh.side==d.side and fresh.strategy==d.strategy,"Сигнал изменился до отправки")
+        return fresh
+
+    def finalize_plan(self,t,d):
+        t["profile"]=self.profile
+        t["signal_checked_ms"]=base.now()
+        if self.profile!="adaptive" or d.strategy=="scalping":
+            t["expires"]=min(t["expires"],t["opened"]+PROFILES[self.profile]["hold"]*1000)
+
+    def reconcile(self,pair,t,p,orders,flatten):
+        # Only own, matched, protected positions. All emergency / mismatches
+        # and exchange protection checks continue through the old reconciler.
+        profile=t.get("profile","adaptive")
+        expected={t["id"]+"stop",t["id"]+"target"}
+        amount=p["amount"] if p else D(0)
+        if not flatten and profile in PROFILES and (profile!="adaptive" or t.get("strategy")=="scalping") and amount and t["state"]=="protected" and not t.get("exit_id") and amount==t["direction"]*D(t.get("filled",t["qty"])) and expected<={a["clientAlgoId"] for a in orders} and base.now()<t["expires"]:
+            row=self.hub.view().get(t["symbol"])
+            estimate=net_exit(t,row["book"] if row else None,base.now())
+            goal=max(D(PROFILES[profile]["net_goal"]),abs(amount)*D(t["entry"])*D(".0003"))
+            weakening=row and row["flow"] is not None and row["depth"] is not None and t["direction"]*row["flow"]<-.15 and t["direction"]*row["depth"]<-.12
+            if estimate is not None and (estimate>=goal or weakening and estimate>=goal/2):
+                self.close_position(pair,t,amount,"Ослабление сигнала с расчётной прибылью" if weakening and estimate<goal else "Цель расчётной чистой прибыли")
+                return
+        return super().reconcile(pair,t,p,orders,flatten)
+
+    def on_snapshot(self,s,snap,active):
+        rows=[]
+        for t in active:
+            p=snap["positions"].get(t["symbol"])
+            if p:rows.append(dict(symbol=t["symbol"],side=t["side"],qty=str(p["amount"]),margin=str(p["margin"]),pnl=str(p["pnl"]),leverage=t["leverage"],state=t["state"],stop=t["stop"],target=t["target"]))
+        self.position_view=rows
+        self._cache_at=0
+        if self.meta:self.hub.rotate([t["symbol"] for t in active])
+        stamp=base.now()
+        with closing(connect()) as db,db:
+            schema(db)
+            db.execute("INSERT OR REPLACE INTO demo120_equity VALUES(?,?,?,?)",(stamp//60000,stamp,s["allocated"],s["used"]))
+
+    def status(self):
+        stamp=base.now()
+        if self._status_cache is not None and stamp-self._cache_at<2000:
+            result=dict(self._status_cache)
+        else:
+            result=super().status()
+            ledger=base.trades(False)
+            settled=[t for t in ledger if t.get("net") is not None]
+            fees=sum((D(t.get("fees","0")) for t in settled),D(0))
+            gross=sum((D(t.get("gross_pnl","0")) for t in settled),D(0))
+            funding=sum((D(t.get("funding","0")) for t in settled),D(0))
+            wins=sum(D(t["net"])>0 for t in settled)
+            losses=sum(D(t["net"])<0 for t in settled)
+            durations=[max(0,t["closed"]-t["opened"]) for t in settled if "closed" in t]
+            latencies=[t["entry_ack_ms"]-t["opened"] for t in ledger[:500] if "entry_ack_ms" in t and t["entry_ack_ms"]>=t["opened"]]
+            result.update(version="1.2.0",profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+                fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
+                average_net=str(D(result["net"])/len(settled)) if settled else None,
+                avg_duration_ms=sum(durations)/len(durations) if durations else None,
+                avg_entry_ms=sum(latencies)/len(latencies) if latencies else None,
+                positions=self.position_view,cycle_ms=self.last_cycle_ms,profile_settings=PROFILES[get_profile()])
+            self._status_cache=dict(result);self._cache_at=stamp
+        result["streams"]=self.hub.status()
+        return result
+
+    def tick(self):
+        start=time.monotonic()
+        self.profile=get_profile()
+        super().tick()
+        self.last_cycle_ms=int((time.monotonic()-start)*1000)
+        self._cache_at=0
+
+    def monitor(self,stop):
+        try:
+            while not stop.wait(PROFILES[self.profile]["interval"]):
+                self.tick()
+                # Stop public sockets when not observing an active session.
+                if not base.engaged() and any(t.is_alive() for t in self.feeds.threads):
+                    self.feeds.close()
+        finally:self.feeds.close()
+
+
+engine=Engine()
+router=APIRouter(prefix="/demo120",dependencies=[Depends(demo.local)])
+page=APIRouter()
+
+@router.get("/status")
+def status():
+    return engine.status()
+
+@router.get("/equity")
+def equity(hours:int=24):
+    base.require(hours in (1,24,168),"Допустимые периоды: 1, 24, 168")
+    return equity_series(hours)
+
+@router.post("/control/{action}")
+def control(action:str,request:Request):
+    if request.headers.get("X-BQA-Execution")!="demo-only":
+        raise HTTPException(403,"Требуется подтверждение Demo")
+    base.require(action in ("start","pause","close"),"Неизвестная команда")
+    return engine.control(action)
+
+@router.post("/profile/{profile}")
+def profile(profile:str,request:Request):
+    if request.headers.get("X-BQA-Execution")!="demo-only":
+        raise HTTPException(403,"Требуется подтверждение Demo")
+    return engine.select_profile(profile)
+
+@page.get("/demo120",include_in_schema=False)
+def dashboard():
+    return FileResponse(Path(__file__).with_name("demo120.html"),media_type="text/html")
