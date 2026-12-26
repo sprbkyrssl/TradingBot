@@ -60,9 +60,9 @@ class Integration(unittest.TestCase):
     setUp=test_demo120.Engine.setUp
     def test_new_page_and_version(self):
         c=TestClient(app);self.assertEqual(c.get("/demo130").status_code,200)
-        s=self.e.status();self.assertEqual(s["version"],"1.3.0")
+        s=self.e.status();self.assertEqual(s["version"],"1.3.1")
         self.assertIn("versions",s);self.assertIn("resources",s)
     def test_version_tag(self):
         t={"opened":T,"expires":T+300000}
         self.e.finalize_plan(t,i.evaluate(row(),"adaptive",T,.0005,.0005).decision)
-        self.assertEqual(t["engine_version"],"1.3.0")
+        self.assertEqual(t["engine_version"],"1.3.1")

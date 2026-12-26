@@ -16,7 +16,7 @@ from math import isfinite
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130
+from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130, connection131
 from .history import connect
 
 PROFILES={
@@ -134,6 +134,8 @@ class Engine(base.Engine):
         self.reason_totals=Counter()
         self._cpu_sample=(time.monotonic(),time.process_time())
         self.cpu_pct=0.
+        self.connection=connection131.Connection()
+        self.shutting_down=threading.Event()
 
     def select_profile(self,profile):
         base.require(profile in PROFILES,"Неизвестный профиль")
@@ -143,10 +145,59 @@ class Engine(base.Engine):
             set_profile(profile);self.profile=profile;self.shadow.pending.clear();self._cache_at=0
         return self.status()
 
+    def check_connection(self, force=False):
+        def verify_identity(pair):
+            s=base.state()
+            base.require(not s or s.get("identity")==base.identity(pair),"Нужен прежний Demo-ключ")
+        return self.connection.probe(verify_identity,force)
+
+    def pause_for_lifecycle(self, timeout=5):
+        # No exchange I/O. Stop new entries immediately; preserve pending
+        # intents, open positions, closing mode and the risk halt.
+        self.stop_entries.set()
+        if not base.old.engine.lock.acquire(timeout=timeout):
+            return False
+        try:
+            if not self.lock.acquire(timeout=timeout):
+                return False
+            try:
+                self.stop_entries.set()
+                with base.process_lock():
+                    s=base.state()
+                    if s and s["mode"]=="running":
+                        s["mode"]="paused";base.put_state(s)
+                    self._cache_at=0
+                    self.message="Пауза входов; требуется сверка при наличии позиций"
+                    return True
+            finally:self.lock.release()
+        finally:base.old.engine.lock.release()
+
+    def startup(self):
+        self.shutting_down.clear()
+        self.connection=connection131.Connection()
+        self.initialized=False
+        base.require(self.pause_for_lifecycle(),"Не удалось безопасно поставить Demo на паузу")
+
+    def shutdown(self):
+        self.shutting_down.set()
+        self.stop_entries.set()
+        try:
+            if not self.pause_for_lifecycle():
+                base.log.warning("Demo shutdown: state not persisted; startup will pause and reconcile")
+        except Exception:
+            base.log.warning("Demo shutdown: state not persisted; startup will pause and reconcile")
+
     def control(self, action):
+        base.require(not self.shutting_down.is_set(),"Сервер останавливается")
         self.profile=get_profile()
         if action in ("pause","close"):self.shadow.pending.clear()
         result=super().control(action)
+        if action=="start":
+            self.connection.success()
+        elif action=="pause":
+            self.message="Пауза входов"
+        elif action=="close":
+            self.message="Закрытие собственных позиций"
         self._cache_at=0
         return self.status()
 
@@ -226,7 +277,7 @@ class Engine(base.Engine):
 
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
-        t["engine_version"]="1.3.0"
+        t["engine_version"]="1.3.1"
         t["signal_checked_ms"]=base.now()
         if self.profile!="adaptive" or d.strategy=="scalping":
             t["expires"]=min(t["expires"],t["opened"]+PROFILES[self.profile]["hold"]*1000)
@@ -248,6 +299,7 @@ class Engine(base.Engine):
         return super().reconcile(pair,t,p,orders,flatten)
 
     def on_snapshot(self,s,snap,active):
+        self.connection.success()
         rows=[]
         for t in active:
             p=snap["positions"].get(t["symbol"])
@@ -286,7 +338,7 @@ class Engine(base.Engine):
             with closing(connect()) as db:
                 schema(db)
                 shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
-            result.update(version="1.3.0",versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            result.update(version="1.3.1",versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
@@ -294,6 +346,11 @@ class Engine(base.Engine):
                 positions=self.position_view,cycle_ms=self.last_cycle_ms,profile_settings=PROFILES[get_profile()])
             self._status_cache=dict(result);self._cache_at=stamp
         result["streams"]=self.hub.status()
+        result["connection"]=self.connection.view()
+        result["reconciliation"]=dict(last_check=self.last_check,retry=self.retry,
+                                      errors=self.errors, message=self.message)
+        if result["mode"] in ("paused","off") and not result["active"]:
+            result["message"]="Пауза входов" if result["mode"]=="paused" else "Автоторговля не запущена"
         result["resources"]=dict(cpu_pct=self.cpu_pct,peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024)
         result["shadow_pending"]=len(self.shadow.pending)
         return result
@@ -301,6 +358,7 @@ class Engine(base.Engine):
     def tick(self):
         start=time.monotonic()
         self.profile=get_profile()
+        if self.shutting_down.is_set():return
         super().tick()
         self.last_cycle_ms=int((time.monotonic()-start)*1000)
         t,c=time.monotonic(),time.process_time()
@@ -314,8 +372,13 @@ class Engine(base.Engine):
             while not stop.wait(PROFILES[self.profile]["interval"]):
                 self.tick()
                 # Stop public sockets when not observing an active session.
-                if not base.engaged() and any(t.is_alive() for t in self.feeds.threads):
-                    self.feeds.close()
+                if not base.engaged():
+                    if any(t.is_alive() for t in self.feeds.threads):
+                        self.feeds.close()
+                    if not stop.is_set() and not self.shutting_down.is_set():
+                        try:self.check_connection()
+                        except Exception:
+                            base.log.warning("Optional Demo connection check failed")
         finally:self.feeds.close()
 
 
@@ -326,6 +389,13 @@ page=APIRouter()
 @router.get("/status")
 def status():
     return engine.status()
+
+@router.post("/connection/check")
+def check_connection(request:Request):
+    if request.headers.get("X-BQA-Execution")!="demo-only":
+        raise HTTPException(403,"Требуется подтверждение Demo")
+    base.require(not engine.shutting_down.is_set(),"Сервер останавливается")
+    return engine.check_connection(True)
 
 @router.get("/equity")
 def equity(hours:int=24):
@@ -345,6 +415,7 @@ def profile(profile:str,request:Request):
         raise HTTPException(403,"Требуется подтверждение Demo")
     return engine.select_profile(profile)
 
+@page.get("/demo131",include_in_schema=False)
 @page.get("/demo130",include_in_schema=False)
 @page.get("/demo120",include_in_schema=False)
 def dashboard():

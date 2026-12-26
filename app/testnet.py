@@ -89,12 +89,24 @@ def _send(method, route, pair, params=None, *, expect_list=False):
                          body=wire if method=='POST' else None,
                          headers={'X-MBX-APIKEY':pair[0],'Content-Type':'application/x-www-form-urlencoded'})
             response=conn.getresponse()
-            if response.status in (418, 429):
-                fail('Binance Demo ограничил запросы. Повторите проверку позже.', 429)
-            if response.status in (401, 403):
-                fail('Доступ отклонён. Проверьте демо-ключ, разрешения и ограничения IP.', 403)
             if response.status!=200:
-                fail('Testnet отклонил запрос. Проверьте права демосчёта и параметры.',502)
+                # Only numeric exchange error code; never echo a remote message,
+                # URL, credentials, signature, or arbitrary response data.
+                code=None
+                try:
+                    payload=json.loads(response.read(8192))
+                    candidate=payload.get("code") if isinstance(payload,dict) else None
+                    if type(candidate) is int and -99999<=candidate<0:code=candidate
+                except (ValueError,TypeError,OSError,http.client.HTTPException):
+                    pass
+                suffix=f" (Binance code {code})" if code is not None else ""
+                if response.status in (418,429):
+                    fail('Binance Demo ограничил запросы. Повторите проверку позже.'+suffix,429)
+                if response.status in (401,403) or code in (-2014,-2015,-1022):
+                    fail('Доступ отклонён. Проверьте демо-ключ, разрешения и ограничения IP.'+suffix,403)
+                if code==-1021:
+                    fail('Ошибка времени подписанного запроса. Проверьте синхронизацию часов.'+suffix,502)
+                fail('Binance Demo отклонил запрос. Проверьте права демосчёта и параметры.'+suffix,502)
             data=json.loads(response.read(4000000))
             if not isinstance(data, list if expect_list else dict) or (not expect_list and 'code' in data and not (str(data['code'])=='200' and (method=='DELETE' or (method=='POST' and route=='/fapi/v1/marginType')))):
                 fail('Неожиданный ответ Testnet',502)

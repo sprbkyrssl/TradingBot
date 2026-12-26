@@ -28,6 +28,7 @@ from . import paper, execution, hour, autonomous50, demo110, demo120
 @asynccontextmanager
 async def lifespan(app):
     stop=paper.threading.Event()
+    demo120.engine.startup()
     workers=[paper.threading.Thread(target=f,args=(stop,),daemon=True)
              for f in [paper.analysis,paper.monitor,execution.engine.monitor,demo120.engine.monitor]]
     app.state.workers=workers
@@ -36,15 +37,16 @@ async def lifespan(app):
     try:
         yield
     finally:
+        stop.set()
+        demo120.engine.shutdown()
         hour.cancel()
         autonomous50.shutdown()
-        stop.set()
         for thread in workers:
             thread.join(timeout=2)
 
 logging.basicConfig(level=os.getenv("BQA_LOG_LEVEL", "INFO").upper())
 log = logging.getLogger("bqa")
-app = FastAPI(title="Binance Quant AI · Public data", version="1.3.0",lifespan=lifespan)
+app = FastAPI(title="Binance Quant AI · Public data", version="1.3.1",lifespan=lifespan)
 demo110.engine=demo120.engine
 app.include_router(demo120.router)
 app.include_router(demo120.page)
