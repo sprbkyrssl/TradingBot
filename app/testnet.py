@@ -4,6 +4,8 @@ import hmac
 import http.client
 import json
 import time
+from contextvars import ContextVar
+from contextlib import contextmanager
 from contextlib import closing
 from decimal import Decimal as D, DecimalException
 from typing import Literal
@@ -78,8 +80,45 @@ def signed(route,pair,params=None):
     return _send(method, route, pair, params)
 
 
+_clock_scope=ContextVar("demo_clock_scope",default=None)
+
+@contextmanager
+def cycle_clock():
+    token=_clock_scope.set({})
+    try:
+        yield
+    finally:
+        _clock_scope.reset(token)
+
+def request_time():
+    scope=_clock_scope.get()
+    if scope is None:return clock()
+    elapsed=time.monotonic()-scope.get("at",0)
+    if "value" not in scope or not 0<=elapsed<8:
+        scope["value"]=clock()
+        scope["at"]=time.monotonic()
+        return scope["value"]
+    return scope["value"]+int(elapsed*1000)
+
+# Conservative backpressure on accelerated scans. Protection and reconciliation
+# remain independent. Only trust integer counters from our fixed Demo endpoint.
+_fast_after=0.
+_entries_after=0.
+
+def observe_usage(response):
+    global _fast_after,_entries_after
+    try:
+        weight=int(response.getheader("X-MBX-USED-WEIGHT-1M") or 0)
+        count=int(response.getheader("X-MBX-ORDER-COUNT-1M") or 0)
+    except (TypeError,ValueError,AttributeError):
+        return
+    if weight>=800 or count>=200:
+        _fast_after=time.monotonic()+60
+        if weight>=1400 or count>=400:
+            _entries_after=time.monotonic()+15
+
 def _send(method, route, pair, params=None, *, expect_list=False):
-    query=urlencode(dict(params or {},recvWindow=5000,timestamp=clock()))
+    query=urlencode(dict(params or {},recvWindow=5000,timestamp=request_time()))
     signature=hmac.new(pair[1].encode(),query.encode(),hashlib.sha256).hexdigest()
     wire=query+'&signature='+signature
     # Keep signed URLs away from normal httpx INFO logging. No proxy or redirects.
@@ -89,6 +128,7 @@ def _send(method, route, pair, params=None, *, expect_list=False):
                          body=wire if method=='POST' else None,
                          headers={'X-MBX-APIKEY':pair[0],'Content-Type':'application/x-www-form-urlencoded'})
             response=conn.getresponse()
+            observe_usage(response)
             if response.status!=200:
                 # Only numeric exchange error code; never echo a remote message,
                 # URL, credentials, signature, or arbitrary response data.
