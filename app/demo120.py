@@ -16,14 +16,14 @@ from math import isfinite
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130, connection131, active140
+from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130, connection131, active140, position150
 from .history import connect
 
 PROFILES={
     "adaptive":dict(interval=5,cooldown=60,max_attempts=6,margin=100,window=15,hold=120,net_goal=".20",edge=.0005),
     "scalping":dict(interval=4,cooldown=30,max_attempts=15,margin=35,window=10,hold=60,net_goal=".10",edge=.0005),
     "turbo":dict(interval=3,cooldown=15,max_attempts=30,margin=25,window=6,hold=30,net_goal=".10",edge=.0006),
-    "active":dict(interval=3,cooldown=15,max_attempts=60,margin=15,window=6,hold=60,net_goal=".10",edge=0),
+    "active":dict(interval=3,cooldown=15,max_attempts=60,margin=100,window=6,hold=60,net_goal=".10",edge=0),
     "research":dict(interval=5,cooldown=30,max_attempts=10,margin=15,window=6,hold=90,net_goal=".10",edge=0),
 }
 FEE_HOUR=D(15)
@@ -33,6 +33,8 @@ MAX_STREAK=5
 def schema(db):
     db.execute("CREATE TABLE IF NOT EXISTS demo120_settings(id INTEGER PRIMARY KEY CHECK(id=1), profile TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS demo130_shadow(start INTEGER,stamp INTEGER,symbol TEXT,strategy TEXT,side TEXT,net REAL,outcome TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS demo150_followup(trade_id TEXT, symbol TEXT, direction INTEGER, exit_price TEXT, due INTEGER, horizon INTEGER, observed INTEGER, move TEXT, PRIMARY KEY(trade_id,horizon))")
+    db.execute("CREATE INDEX IF NOT EXISTS demo150_followup_due ON demo150_followup(observed,due)")
     db.execute("CREATE TABLE IF NOT EXISTS demo120_equity(bucket INTEGER PRIMARY KEY, stamp INTEGER NOT NULL, equity TEXT NOT NULL, used TEXT NOT NULL)")
 
 
@@ -102,15 +104,20 @@ def signal(row,profile,stamp,fee=base.FEE_FLOOR,funding=None):
         gross-cost,gross,cost,"candidate",cost,gross-cost)
 
 
-def admission(rows,profile,stamp):
+def admission(rows,profile,stamp,session=None):
     p=PROFILES[profile]
     recent=[t for t in rows if 0<=stamp-t["opened"]<60000]
     if len(recent)>=p["max_attempts"]:return "order_rate"
     if sum((D(str(t.get("fees","0"))) for t in rows if 0<=stamp-t.get("closed",0)<3600000),D(0))>=FEE_HOUR:
         return "hourly_fee_budget"
-    filled=sorted((t for t in rows if t.get("net") is not None),key=lambda t:t.get("closed",0),reverse=True)
+    # Keep a global circuit breaker across versions/profiles, but historical
+    # losses outside the recent session window cannot trigger a fresh pause.
+    filled=sorted((t for t in rows if t.get("net") is not None and 0<=stamp-t.get("closed",0)<1800000),key=lambda t:t.get("closed",0),reverse=True)
     if len(filled)>=MAX_STREAK and all(D(t["net"])<0 for t in filled[:MAX_STREAK]) and stamp-filled[0]["closed"]<300000:
         return "loss_streak_cooldown"
+    scoped=[t for t in filled if t.get("engine_version")==position150.VERSION and t.get("profile")==profile and (session is None or t.get("session_started")==session)]
+    if len(scoped)>=MAX_STREAK and all(D(t["net"])<0 for t in scoped[:MAX_STREAK]) and stamp-scoped[0]["closed"]<300000:
+        return "profile_loss_streak_cooldown"
     return None
 
 
@@ -142,6 +149,7 @@ class Engine(base.Engine):
         self.analysis_cycles=0
         self._focus_at=0
         self._fresh_features={}
+        self.position_signals={}
 
     def select_profile(self,profile):
         base.require(profile in PROFILES,"Неизвестный профиль")
@@ -216,7 +224,7 @@ class Engine(base.Engine):
         self.hub.rotate([t["symbol"] for t in active],stamp)
         rows=self.hub.view(stamp);diagnostics=Counter()
         journal=base.trades(False,1500)
-        block=admission(journal,self.profile,stamp)
+        block=admission(journal,self.profile,stamp,s.get("session_started"))
         existing={t["symbol"] for t in active}
         direction_used={i:sum((D(t["reserved"]) for t in active if t["direction"]==i),D(0)) for i in (-1,1)}
         recent={t["symbol"] for t in journal if stamp-t.get("closed",t.get("updated",t["opened"]))<PROFILES[self.profile]["cooldown"]*1000}
@@ -229,7 +237,16 @@ class Engine(base.Engine):
             if sym in existing or sym in recent:diagnostics["active_or_cooldown"]+=1;symbol_reasons[sym]="active_or_cooldown";continue
             if direction_used[1 if d.side=="LONG" else -1]>=base.WORK/2-base.MIN_MARGIN:
                 diagnostics["direction_concentration"]+=1;symbol_reasons[sym]="direction_concentration";continue
-            candidates.append((d.score,sym,r,d))
+            # Prefer expense-efficient movement without reintroducing a hard
+            # admission gate for experimental signals.
+            rank=d.score
+            if self.profile in active140.EXPERIMENTAL:
+                rank*=.8+.2*min(1,d.gross_move/max(d.stressed_cost,.000001))
+            scoped=[t for t in journal if t.get("engine_version")==position150.VERSION and t.get("session_started")==s.get("session_started") and t.get("strategy")==d.strategy and t.get("net") is not None and 0<=stamp-t.get("closed",0)<1800000]
+            scoped.sort(key=lambda t:t["closed"],reverse=True)
+            if len(scoped)>=MAX_STREAK and all(D(t["net"])<0 for t in scoped[:MAX_STREAK]) and stamp-scoped[0]["closed"]<300000:
+                diagnostics["strategy_loss_streak_cooldown"]+=1;symbol_reasons[sym]="strategy_loss_streak_cooldown";continue
+            candidates.append((rank,sym,r,d))
         candidates.sort(key=lambda x:x[0],reverse=True)
         h=self.hub.status()
         self.reason_totals.update(diagnostics)
@@ -286,18 +303,27 @@ class Engine(base.Engine):
         return fresh
 
     def build_plan(self,*args):
-        return base.make_plan(*args,experimental=self.profile in active140.EXPERIMENTAL)
+        row=self.hub.view().get(args[0])
+        management={"profile":self.profile,"volatility":position150.volatility(row,base.now())}
+        return base.make_plan(*args,experimental=self.profile in active140.EXPERIMENTAL,management=management)
 
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
-        t["engine_version"]="1.4.0"
+        t["engine_version"]="1.5.0"
         t["signal_checked_ms"]=base.now()
         t["features"]=self._fresh_features
         self._fresh_features={}
         if self.profile in active140.EXPERIMENTAL:
             t["signal_score"]=round(d.score*100,1)
         if self.profile!="adaptive" or d.strategy=="scalping":
-            t["expires"]=min(t["expires"],t["opened"]+PROFILES[self.profile]["hold"]*1000)
+            t["soft_hold"]=PROFILES[self.profile]["hold"]
+            # Bounded hard deadline; initial exchange stop never widened.
+            hard={"active":300,"research":240,"turbo":120,"scalping":180,"adaptive":300}[self.profile]
+            t["expires"]=t["opened"]+hard*1000
+        else:
+            t["soft_hold"]=max(60,(t["expires"]-t["opened"])//2000)
+        t["management_version"]=position150.VERSION
+        t["mfe_net"]="0";t["mae_net"]="0"
 
     def reconcile(self,pair,t,p,orders,flatten):
         # Only own, matched, protected positions. All emergency / mismatches
@@ -305,6 +331,27 @@ class Engine(base.Engine):
         profile=t.get("profile","adaptive")
         expected={t["id"]+"stop",t["id"]+"target"}
         amount=p["amount"] if p else D(0)
+        if t.get("management_version")==position150.VERSION and amount and t["state"]=="protected" and not t.get("exit_id") and amount==t["direction"]*D(t.get("filled",t["qty"])):
+            if flatten or not expected<={a["clientAlgoId"] for a in orders}:
+                self.close_position(pair,t,amount,"account_emergency" if flatten else "exchange_protection_missing")
+                return
+            stamp=base.now()
+            row=self.hub.view(stamp).get(t["symbol"])
+            pnl=position150.quote_pnl(t,row,stamp)
+            read=self.position_signals.get(t["id"],{})
+            fresh=0<=stamp-read.get("at",0)<=3000
+            if pnl is not None:
+                t["mfe_net"]=str(max(D(t.get("mfe_net","0")),pnl[1],D(read.get("mfe","0")) if fresh else pnl[1]))
+                t["mae_net"]=str(min(D(t.get("mae_net","0")),pnl[1],D(read.get("mae","0")) if fresh else pnl[1]))
+                t["last_estimated_net"]=str(pnl[1])
+            if fresh:t["last_position_signal"]=read.get("signal")
+            opposed=(stamp-read["opposed_since"])/1000 if fresh and read.get("opposed_since") else 0
+            reason=position150.exit_reason(t,stamp,pnl,opposed)
+            if reason:
+                self.close_position(pair,t,amount,reason)
+                return
+            base.save(t,"protected","Position management: hold")
+            return
         if not flatten and profile in PROFILES and (profile!="adaptive" or t.get("strategy")=="scalping") and amount and t["state"]=="protected" and not t.get("exit_id") and amount==t["direction"]*D(t.get("filled",t["qty"])) and expected<={a["clientAlgoId"] for a in orders} and base.now()<t["expires"]:
             row=self.hub.view().get(t["symbol"])
             estimate=net_exit(t,row["book"] if row else None,base.now())
@@ -315,12 +362,57 @@ class Engine(base.Engine):
                 return
         return super().reconcile(pair,t,p,orders,flatten)
 
+    def finish(self,pair,t,orders):
+        super().finish(pair,t,orders)
+        if t.get("management_version")==position150.VERSION and t.get("exit_price"):
+            try:
+                with closing(connect()) as db,db:
+                    schema(db)
+                    exit_at=t.get("exit_fill_ms",t["closed"])
+                    db.executemany("INSERT OR IGNORE INTO demo150_followup VALUES(?,?,?,?,?,?,NULL,NULL)",[(t["id"],t["symbol"],t["direction"],t["exit_price"],exit_at+h*1000,h) for h in position150.HORIZONS])
+            except Exception:
+                base.log.warning("Post-exit scheduling failed")
+
+    def observe_positions(self,rows,stamp):
+        previous=self.position_signals
+        results={}
+        for t in self.position_view:
+            if t.get("management_version")!=position150.VERSION:continue
+            row=rows.get(t["symbol"])
+            pnl=position150.quote_pnl(t,row,stamp)
+            prev=previous.get(t["id"],{})
+            if pnl is None:continue
+            decision=active140.evaluate(row,t["profile"],stamp,D(t["taker_fee"]),base.SLIP).decision
+            opposite=decision.side==("SHORT" if t["direction"]==1 else "LONG")
+            since=(prev.get("opposed_since") or stamp) if opposite and 0<=stamp-prev.get("at",0)<=2500 else stamp if opposite else 0
+            results[t["id"]]=dict(at=stamp,opposed_since=since,signal=decision.side,mfe=str(max(D(prev.get("mfe","0")),pnl[1])),mae=str(min(D(prev.get("mae","0")),pnl[1])),net=str(pnl[1]))
+        self.position_signals=results
+
+    def observe_followups(self,rows,stamp):
+        with closing(connect()) as db,db:
+            schema(db)
+            pending=db.execute("SELECT trade_id,symbol,direction,exit_price,due,horizon FROM demo150_followup WHERE observed IS NULL AND due<=? ORDER BY due LIMIT 200",(stamp,)).fetchall()
+            for tid,sym,direction,exit_price,due,h in pending:
+                row=rows.get(sym);book=row.get("book") if row else None
+                # Never backfill missed observations with a later quote.
+                if stamp-due<=5000 and book and due-1000<=book.stamp<=stamp and stamp-book.stamp<=3000:
+                    p=D(str(book.bid if direction==1 else book.ask))
+                    move=str(direction*(p/D(exit_price)-1))
+                elif stamp-due>5000:move=None
+                else:continue
+                db.execute("UPDATE demo150_followup SET observed=?,move=? WHERE trade_id=? AND horizon=?",(stamp,move,tid,h))
+
     def on_snapshot(self,s,snap,active):
         self.connection.success()
         rows=[]
         for t in active:
             p=snap["positions"].get(t["symbol"])
-            if p:rows.append(dict(symbol=t["symbol"],side=t["side"],qty=str(p["amount"]),margin=str(p["margin"]),pnl=str(p["pnl"]),leverage=t["leverage"],state=t["state"],stop=t["stop"],target=t["target"]))
+            if p:
+                item=dict(symbol=t["symbol"],side=t["side"],qty=str(p["amount"]),margin=str(p["margin"]),pnl=str(p["pnl"]),leverage=t["leverage"],state=t["state"],stop=t["stop"],target=t["target"])
+                if t.get("management_version")==position150.VERSION:
+                    item.update({k:t[k] for k in ("id","direction","entry","cost","taker_fee","profile","management_version","opened","expires","mfe_net","mae_net")})
+                    item["filled"]=t.get("filled",t["qty"]);item["qty"]=str(abs(p["amount"]))
+                rows.append(item)
         self.position_view=rows
         self._cache_at=0
         if self.meta:self.hub.rotate([t["symbol"] for t in active])
@@ -354,8 +446,9 @@ class Engine(base.Engine):
                 a["net"]=str(a["net"]);a["fees"]=str(a["fees"])
             with closing(connect()) as db:
                 schema(db)
+                followups=[dict(horizon=h,scheduled=total,observed=n,available=a,average=mean) for h,total,n,a,mean in db.execute("SELECT horizon,COUNT(*),COUNT(observed),COUNT(move),AVG(CAST(move AS REAL)) FROM demo150_followup GROUP BY horizon")]
                 shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
-            result.update(version="1.4.0",versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            result.update(version="1.5.0",fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
@@ -369,6 +462,7 @@ class Engine(base.Engine):
         if result["mode"] in ("paused","off") and not result["active"]:
             result["message"]="Пауза входов" if result["mode"]=="paused" else "Автоторговля не запущена"
         result["resources"]=dict(cpu_pct=self.cpu_pct,peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024)
+        result["position_analysis"]=dict(self.position_signals)
         result["analysis"]=dict(self.analysis_stats)
         result["shadow_pending"]=len(self.shadow.pending)
         return result
@@ -395,6 +489,8 @@ class Engine(base.Engine):
                 stamp=base.now();profile=self.profile;rows=self.hub.view(stamp)
                 evaluated=[(sym,active140.evaluate(r,profile,stamp,base.FEE_FLOOR,base.SLIP).decision) for sym,r in rows.items()]
                 ranked=sorted(((sym,d) for sym,d in evaluated if d.side!="HOLD"),key=lambda x:x[1].score,reverse=True)
+                self.observe_positions(rows,stamp)
+                self.observe_followups(rows,stamp)
                 self.analysis_cycles+=1
                 self.analysis_stats=dict(at=stamp,profile=profile,cycles=self.analysis_cycles,observed=len(rows),candidates=len(ranked),reasons=dict(Counter(d.reason for _,d in evaluated)),top=[dict(symbol=s,side=d.side,score=round(d.score*100,1) if profile in active140.EXPERIMENTAL else None,net=d.gross_move-d.stressed_cost) for s,d in ranked[:8]],duration_ms=round((time.monotonic()-start)*1000))
             except Exception:
@@ -403,7 +499,7 @@ class Engine(base.Engine):
 
     def monitor(self,stop):
         analysis_stop=threading.Event()
-        worker=threading.Thread(target=self.analysis_loop,args=(analysis_stop,),daemon=True,name="demo140-analysis")
+        worker=threading.Thread(target=self.analysis_loop,args=(analysis_stop,),daemon=True,name="demo150-analysis")
         worker.start()
         try:
             while not stop.wait(PROFILES[self.profile]["interval"]):
@@ -453,6 +549,7 @@ def profile(profile:str,request:Request):
         raise HTTPException(403,"Требуется подтверждение Demo")
     return engine.select_profile(profile)
 
+@page.get("/demo150",include_in_schema=False)
 @page.get("/demo140",include_in_schema=False)
 @page.get("/demo131",include_in_schema=False)
 @page.get("/demo130",include_in_schema=False)

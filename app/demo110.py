@@ -22,7 +22,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from . import testnet as demo, execution as old, strategies50
+from . import testnet as demo, execution as old, strategies50, position150
 from .history import connect
 
 CAP, RESERVE, WORK = D(1000), D(200), D(800)
@@ -38,7 +38,7 @@ BRACKET, COMMISSION = "/fapi/v1/leverageBracket", "/fapi/v1/commissionRate"
 INCOME, TRADES = "/fapi/v1/income", "/fapi/v1/userTrades"
 MULTI = "/fapi/v1/multiAssetsMargin"
 GET_LIST = {ALGOS, REGULAR, CONFIG, BRACKET, INCOME, TRADES}
-ALLOWED = {("GET", p) for p in GET_LIST | {ORDER, demo.ACCOUNT, demo.MODE, MULTI, COMMISSION}} | {
+ALLOWED = {("GET", p) for p in GET_LIST | {ORDER, ALGO, demo.ACCOUNT, demo.MODE, MULTI, COMMISSION}} | {
     ("POST", ORDER), ("POST", ALGO), ("DELETE", ALGO),
     ("POST", LEVERAGE), ("POST", MARGIN)}
 COST_TYPES = {"REALIZED_PNL", "COMMISSION", "FUNDING_FEE"}
@@ -231,7 +231,7 @@ def decision(samples, stamp, fee, funding):
     return d
 
 
-def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_lev, max_notional, *, experimental=False):
+def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_lev, max_notional, *, experimental=False, management=None):
     """Decimal quantity, price and position risk; no upward rounding of size."""
     fs = {f["filterType"]: f for f in c["filters"]}
     p, lot, market = fs["PRICE_FILTER"], fs["LOT_SIZE"], fs["MARKET_LOT_SIZE"]
@@ -253,8 +253,19 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
         strength = min(100, int(55+40*min(D(1),edge/(cost*2))))
     stop_move = max(D(".0015"),min(D(".006"),gross/2))
     target_move = max(gross,stop_move*D("1.5"),cost+D(".0005"))
+    if management is not None:
+        stop_move=position150.stop_distance(gross,(ask-bid)/ref,management.get("volatility"))
+        target_move=position150.target_distance(gross,stop_move,cost,fee)
     lev = choose_leverage(strength,stop_move,maintenance,cost)
-    lev = min(lev,max_lev,5 if experimental else 50)
+    margin_limit,leverage_limit=position150.sizing(strength)
+    if management is not None and experimental:
+        # Unproven expense edge cannot justify high leverage. Larger margin
+        # is still possible, subject to stop risk and available allocation.
+        if gross<=cost or management.get("volatility") is None:leverage_limit=5
+        if management.get("profile")=="research":margin_limit=min(margin_limit,D("12.5"));leverage_limit=5
+        lev=min(lev,max_lev,leverage_limit)
+    else:
+        lev = min(lev,max_lev,5 if experimental else 50)
     require(lev>=5,"Liquidation buffer / leverage")
     price = ((ask*(1+SLIP) if direction==1 else bid*(1-SLIP))/tick).to_integral_value(
         ROUND_FLOOR if direction==1 else ROUND_CEILING)*tick
@@ -271,7 +282,9 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
     exposure=max(price,ref,ask)*D("1.005")
     margin_cap=min(MAX_MARGIN,room, D(10)+D(max(0,strength-55))*2)
     if experimental:
-        margin_cap=min(D("12.5"),room/(1+lev*cost))
+        margin_cap=min(margin_limit if management is not None else D("12.5"),room/(1+lev*cost))
+    if management is not None:
+        margin_cap=min(margin_cap,room/(1+lev*cost))
     qty=(min(margin_cap*lev/exposure,TRADE_RISK/risk_unit,max_notional/exposure,
              num(lot["maxQty"]),num(market["maxQty"]),
              num(quote["askQty"] if direction==1 else quote["bidQty"]))/step).to_integral_value(ROUND_FLOOR)*step
@@ -286,7 +299,7 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
                 qty=fmt(qty),price=fmt(price),stop=fmt(stop),target=fmt(target),leverage=lev,
                 margin=fmt(qty*price/lev),reserved=fmt(reserve),cost=fmt(cost),strength=strength,
                 strategy=d.strategy,edge=fmt(gross-cost if experimental else edge),gross=fmt(gross),experimental=experimental,opened=stamp,expires=stamp+duration*1000,
-                best="0",risk=fmt(TRADE_RISK))
+                best="0",risk=fmt(TRADE_RISK),taker_fee=fmt(fee),stop_fraction=fmt(stop_move),target_fraction=fmt(target_move))
 
 
 class Engine:
@@ -367,6 +380,7 @@ class Engine:
                 require(not snap["positions"] and not snap["orders"] and snap["available"]>=CAP,"Нужен отдельный свободный Demo-счёт с 1000 USDT")
                 s=dict(identity=identity(pair),baseline=fmt(snap["equity"]),wallet=fmt(snap["wallet"]),
                        started=now(),peak="1000",halt=None,income_since=now(),income_seen=[],income_net="0")
+            if s.get("mode")!="running":s["session_started"]=now()
             s["mode"]="running"
             put_state(s)
             self.message="Прогрев котировок"
@@ -451,6 +465,39 @@ class Engine:
         funding=sum((num(f["income"]) for f in income),D(0))
         t.update(gross_pnl=fmt(gross),fees=fmt(fees),funding=fmt(funding),net=fmt(gross-fees+funding),
                  closed=now(),entry_slippage=fmt(t["direction"]*(num(t["entry"])/num(t["price"])-1)))
+        exit_fills=[f for f in fills if f["side"]==t["reverse"]]
+        if all(isinstance(f.get("maker"),bool) for f in fills):
+            t["maker_fill_count"]=sum(f["maker"] for f in fills)
+            t["taker_fill_count"]=sum(not f["maker"] for f in fills)
+        if t.get("commission_rates") and t["commission_rates"].get("maker") is not None:
+            # Counterfactual same nominal, not a claim of passive fill.
+            maker_rate=num(t["commission_rates"]["maker"])
+            taker_rate=num(t["commission_rates"]["taker"])
+            t["maker_fee_saving_estimate"]=fmt(max(D(0),taker_rate-maker_rate)*num(t["entry"])*buy)
+        if exit_fills and all("price" in f for f in exit_fills):
+            exit_qty=sum((num(f["qty"]) for f in exit_fills),D(0))
+            if exit_qty:
+                t["exit_price"]=fmt(sum((num(f["price"])*num(f["qty"]) for f in exit_fills),D(0))/exit_qty)
+                if all("time" in f for f in exit_fills):t["exit_fill_ms"]=max(int(f["time"]) for f in exit_fills)
+        if t.get("management_version")==position150.VERSION and not t.get("exit_reason"):
+            # Query only own conditional IDs. Correlate the actual order ID
+            # with the fills; price proximity is not evidence of SL/TP.
+            matches=[]
+            exit_ids={str(f["orderId"]) for f in exit_fills}
+            for suffix,expected_type in (("stop","STOP_MARKET"),("target","TAKE_PROFIT_MARKET")):
+                cid=t["id"]+suffix
+                try:
+                    a=signed(pair,"GET",ALGO,clientAlgoId=cid)
+                    if a.get("clientAlgoId")==cid and a.get("symbol")==t["symbol"] and a.get("orderType")==expected_type and a.get("actualOrderId") and exit_ids=={str(a["actualOrderId"])}:
+                        matches.append((suffix,str(a["actualOrderId"])))
+                except HTTPException as exc:
+                    if exc.status_code==429:raise
+                except (ValueError,KeyError,TypeError,AttributeError):
+                    pass
+            if len(matches)==1:
+                t["exit_reason"]="exchange_stop_loss" if matches[0][0]=="stop" else "exchange_take_profit"
+                t["exit_order"]=matches[0][1]
+        t.setdefault("exit_reason","exchange_exit_unclassified")
         save(t,"done","Закрыто и сверено с Binance")
 
     def reconcile(self,pair,t,p,orders,flatten):
@@ -545,7 +592,10 @@ class Engine:
         self.message="Кандидаты отклонены фильтрами исполнения"
 
     def prepare_entry(self,pair,s,snap,active,room,direction_used,sym,q,m,d,funding):
-        fee=max(FEE_FLOOR,num(signed(pair,"GET",COMMISSION,symbol=sym)["takerCommissionRate"]))
+        commission=signed(pair,"GET",COMMISSION,symbol=sym)
+        actual_fee=num(commission["takerCommissionRate"])
+        fee=max(FEE_FLOOR,actual_fee)
+        maker=num(commission["makerCommissionRate"]) if "makerCommissionRate" in commission else None
         br=[b for b in signed(pair,"GET",BRACKET) if b["symbol"]==sym]
         require(len(br)==1,"Нет плечевых лимитов")
         # Conservative worst maintenance ratio across available tiers.
@@ -581,8 +631,11 @@ class Engine:
         fresh=self.build_plan(sym,self.meta[sym],q,m,d,fee,abs(num(m["lastFundingRate"])),min(room,new_room),maintenance,max_lev,min(maximum,num(cfg[0]["maxNotionalValue"])))
         require(fresh["leverage"]==t["leverage"],"Изменилось допустимое плечо")
         t=fresh
+        t["commission_rates"]={"taker":fmt(actual_fee),"maker":fmt(maker) if maker is not None else None}
+        t["fee_target_fraction"]=fmt(2*fee/position150.FEE_SHARE)
         require(not self.stop_entries.is_set(),"Входы остановлены")
         require(now()-latest["at"]<=15000,"Снимок счёта устарел")
+        t["session_started"]=s.get("session_started",s.get("started",0))
         self.finalize_plan(t,d)
         self.enter(pair,t)
 
