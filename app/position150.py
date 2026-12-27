@@ -4,7 +4,7 @@ from math import isfinite
 from statistics import median
 
 FEE_SHARE=D(".10")
-VERSION="1.5.0"
+VERSION="1.6.0"
 HORIZONS=(10,30,60,180,300)
 
 def sizing(strength):
@@ -52,8 +52,15 @@ def quote_pnl(t,row,stamp):
     if not price.is_finite() or price<=0:return None
     entry=D(t["entry"]);qty=D(t.get("filled",t["qty"]))
     gross=t["direction"]*(price-entry)*qty
+    rates=t.get("commission_rates") or {}
+    rate=D(rates.get("taker",t.get("taker_fee",".0005")))
+    fees=(entry+price)*qty*rate
+    # Actual entry and executable exit already price the spread. Keep
+    # the stressed cost for admission and reserve, not double charging here.
     cost=max(entry,price)*qty*D(t["cost"])
-    fees=(entry+price)*qty*D(t.get("taker_fee",".0005"))
+    if t.get("engine_version")==VERSION:
+        funding=abs(D(t.get("funding_estimate","0")))
+        cost=fees+price*qty*(D(".0005")+funding)
     return gross,gross-cost,fees
 
 def exit_reason(t,stamp,pnl,opposed_seconds):

@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse
 
 from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130, connection131, active140, position150
 from .history import connect
+from . import intelligence160, maker160, telemetry160
 
 PROFILES={
     "adaptive":dict(interval=5,cooldown=60,max_attempts=6,margin=100,window=15,hold=120,net_goal=".20",edge=.0005),
@@ -150,6 +151,14 @@ class Engine(base.Engine):
         self._focus_at=0
         self._fresh_features={}
         self.position_signals={}
+        self.signal_ready=threading.Event()
+        self.performance={}
+        self.term_cache={}
+        self.entry_stage="idle"
+        self.pipeline=Counter()
+        self.record_errors=0
+        self.last_record=0
+        self.last_entry_ms=0
 
     def select_profile(self,profile):
         base.require(profile in PROFILES,"Неизвестный профиль")
@@ -215,6 +224,31 @@ class Engine(base.Engine):
         self._cache_at=0
         return self.status()
 
+    def trace(self,symbol,stage,reason,elapsed=0):
+        self.pipeline[stage]+=1
+        try:telemetry160.event(base.now(),symbol,stage,reason,elapsed)
+        except Exception:self.record_errors+=1
+
+    def entry_market(self,sym):
+        stamp=base.now()
+        row=self.hub.view(stamp).get(sym)
+        base.require(row and row.get("book") and row.get("mark"),"stale_execution_quote")
+        book,mark=row["book"],row["mark"]
+        base.require(book.symbol==sym and mark["symbol"]==sym and 0<=stamp-book.stamp<=3000 and 0<=stamp-mark["time"]<=9000,"stale_execution_quote")
+        return book.wire(),mark
+
+    def entry_terms(self,pair,sym):
+        # Only short-lived account-specific fee/bracket metadata. Never
+        # reuse balances, orders, leverage configuration or positions.
+        key=(base.identity(pair),sym)
+        now=time.monotonic()
+        cached=self.term_cache.get(key)
+        if cached and 0<=now-cached[0]<30:return cached[1]
+        values=super().entry_terms(pair,sym)
+        if len(self.term_cache)>=64:self.term_cache.clear()
+        self.term_cache[key]=(now,(values[0],[x for x in values[1] if x["symbol"]==sym]))
+        return self.term_cache[key][1]
+
     def scan(self,pair,s,snap,active,room):
         stamp=base.now()
         if not self.meta or stamp-self.meta_at>180000:
@@ -222,15 +256,19 @@ class Engine(base.Engine):
             self.hub.set_universe(self.meta)
         self.feeds.start()
         self.hub.rotate([t["symbol"] for t in active],stamp)
+        stamp=base.now()
         rows=self.hub.view(stamp);diagnostics=Counter()
         journal=base.trades(False,1500)
+        # Late settlements can belong to older intents. Never truncate the fee window.
+        if len(journal)==1500:journal=base.trades(False)
+        self.performance=intelligence160.outcomes(journal)
         block=admission(journal,self.profile,stamp,s.get("session_started"))
         existing={t["symbol"] for t in active}
         direction_used={i:sum((D(t["reserved"]) for t in active if t["direction"]==i),D(0)) for i in (-1,1)}
         recent={t["symbol"] for t in journal if stamp-t.get("closed",t.get("updated",t["opened"]))<PROFILES[self.profile]["cooldown"]*1000}
         candidates=[];evaluations={};symbol_reasons={}
         for sym,r in rows.items():
-            e=active140.evaluate(r,self.profile,stamp,base.FEE_FLOOR,base.SLIP)
+            e=intelligence160.evaluate(r,self.profile,stamp,base.FEE_FLOOR,base.SLIP,stats=self.performance)
             evaluations[sym]=e;d=e.decision
             symbol_reasons[sym]=d.reason
             if d.side=="HOLD":diagnostics[d.reason]+=1;continue
@@ -241,6 +279,7 @@ class Engine(base.Engine):
             # admission gate for experimental signals.
             rank=d.score
             if self.profile in active140.EXPERIMENTAL:
+                rank+=self.performance.get((d.strategy,1 if d.side=="LONG" else -1),{}).get("adjust",0)/100
                 rank*=.8+.2*min(1,d.gross_move/max(d.stressed_cost,.000001))
             scoped=[t for t in journal if t.get("engine_version")==position150.VERSION and t.get("session_started")==s.get("session_started") and t.get("strategy")==d.strategy and t.get("net") is not None and 0<=stamp-t.get("closed",0)<1800000]
             scoped.sort(key=lambda t:t["closed"],reverse=True)
@@ -249,6 +288,8 @@ class Engine(base.Engine):
             candidates.append((rank,sym,r,d))
         candidates.sort(key=lambda x:x[0],reverse=True)
         h=self.hub.status()
+        self.pipeline["scan"]+=1
+        self.pipeline["eligible_signals"]+=len(candidates)
         self.reason_totals.update(diagnostics)
         self.stats=dict(eligible=h["eligible"],observed=h["observed"],focus=len(rows),
           candidates=len(candidates),regime="no_edge" if not candidates else "confirmed_flow",
@@ -257,6 +298,7 @@ class Engine(base.Engine):
                     reason=symbol_reasons[k],regime=evaluations[k].regime,details=list(evaluations[k].details),signal=next((x[3].side for x in candidates if x[1]==k),"HOLD")) for k,v in rows.items()])
         if not all(h["streams"][k]["connected"] and stamp-h["streams"][k]["last"]<=15000 for k in ("broad","depth","market")):
             self.shadow.pending.clear()
+            self.trace("*","blocked","stream_not_ready")
             self.stats["reasons"]["stream_not_ready"]=1
             self.message="Ожидание свежих данных всех WebSocket-потоков";return
         try:
@@ -270,7 +312,9 @@ class Engine(base.Engine):
             base.log.warning("Optional shadow telemetry unavailable")
         if self.profile in active140.EXPERIMENTAL and len(active)>=4:
             block="experimental_position_cap"
+        if time.monotonic()<demo._entries_after:block="api_usage_backoff"
         if block:
+            self.trace("*","blocked",block)
             self.stats["reasons"][block]=1;self.message="Входы временно ограничены: "+block;return
         if not candidates:
             self.message="WebSocket: ожидание направленного сигнала" if self.profile in active140.EXPERIMENTAL else "WebSocket: прогрев / ожидание преимущества после расходов";return
@@ -279,27 +323,39 @@ class Engine(base.Engine):
         # Try another candidate only after a pre-intent refusal. A persisted
         # intent (including unfilled FOK) changes the journal; never retry it.
         for _,sym,r,d in candidates[:3]:
+            if self.stop_entries.is_set():return
             before=base.trades(False,1)
+            begin=base.now()
+            self.pipeline["preflight"]+=1
+            self.entry_stage="preflight"
             try:
-                self.prepare_entry(pair,s,snap,active,min(room,D(PROFILES[self.profile]["margin"])),direction_used,sym,r["book"].wire(),r["mark"],d,abs(D(r["mark"]["lastFundingRate"])))
-                self.message="Demo-вход обработан";return
+                intent=self.prepare_entry(pair,s,snap,active,min(room,D(PROFILES[self.profile]["margin"])),direction_used,sym,r["book"].wire(),r["mark"],d,abs(D(r["mark"]["lastFundingRate"])))
+                result="protected" if intent and intent.get("state")=="protected" else "fok_unfilled"
+                self.last_entry_ms=base.now()-begin
+                self.trace(sym,result,d.strategy+" "+d.side,self.last_entry_ms)
+                self.message="Позиция защищена" if result=="protected" else "FOK без исполнения"
+                return
             except HTTPException as exc:
+                self.trace(sym,self.entry_stage,exc.detail,base.now()-begin)
                 if exc.status_code!=409 or base.trades()!=active or base.trades(False,1)!=before:raise
                 diagnostics[str(exc.detail)]+=1
                 self.reason_totals[str(exc.detail)]+=1
                 self.stats["reasons"]=dict(diagnostics)
                 for item in self.stats["watchlist"]:
                     if item["symbol"]==sym:item["reason"]=str(exc.detail)
+            except Exception as exc:
+                self.trace(sym,self.entry_stage,type(exc).__name__,base.now()-begin)
+                raise
         self.message="Вход отклонён при сверке актуального сигнала"
 
     def revalidate_signal(self,sym,d,fee,funding):
         stamp=base.now()
         status=self.hub.status()
         base.require(all(status["streams"][k]["connected"] and stamp-status["streams"][k]["last"]<=15000 for k in ("broad","depth","market")),"WebSocket отключился")
-        evaluation=active140.evaluate(self.hub.view(stamp).get(sym),self.profile,stamp,fee,base.SLIP,funding)
+        evaluation=intelligence160.evaluate(self.hub.view(stamp).get(sym),self.profile,stamp,fee,base.SLIP,funding,stats=self.performance,preferred=d.strategy)
         fresh=evaluation.decision
         self._fresh_features={"regime":evaluation.regime,"details":list(evaluation.details)}
-        base.require(fresh.side==d.side and fresh.strategy==d.strategy,"Сигнал изменился до отправки")
+        base.require(fresh.side==d.side and fresh.strategy==d.strategy,"recheck:"+d.strategy+"/"+d.side+" → "+fresh.reason+"/"+fresh.side+"/"+fresh.strategy)
         return fresh
 
     def build_plan(self,*args):
@@ -309,7 +365,7 @@ class Engine(base.Engine):
 
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
-        t["engine_version"]="1.5.0"
+        t["engine_version"]="1.6.0"
         t["signal_checked_ms"]=base.now()
         t["features"]=self._fresh_features
         self._fresh_features={}
@@ -328,6 +384,8 @@ class Engine(base.Engine):
     def reconcile(self,pair,t,p,orders,flatten):
         # Only own, matched, protected positions. All emergency / mismatches
         # and exchange protection checks continue through the old reconciler.
+        if t["state"]=="maker_pending":
+            return maker160.resolve(self,pair,t)
         profile=t.get("profile","adaptive")
         expected={t["id"]+"stop",t["id"]+"target"}
         amount=p["amount"] if p else D(0)
@@ -348,6 +406,8 @@ class Engine(base.Engine):
             opposed=(stamp-read["opposed_since"])/1000 if fresh and read.get("opposed_since") else 0
             reason=position150.exit_reason(t,stamp,pnl,opposed)
             if reason:
+                if maker160.eligible(t,reason,row,stamp) and not self.stop_entries.is_set():
+                    return maker160.submit(self,pair,t,amount,row["book"])
                 self.close_position(pair,t,amount,reason)
                 return
             base.save(t,"protected","Position management: hold")
@@ -382,7 +442,7 @@ class Engine(base.Engine):
             pnl=position150.quote_pnl(t,row,stamp)
             prev=previous.get(t["id"],{})
             if pnl is None:continue
-            decision=active140.evaluate(row,t["profile"],stamp,D(t["taker_fee"]),base.SLIP).decision
+            decision=intelligence160.evaluate(row,t["profile"],stamp,D(t["taker_fee"]),base.SLIP,stats=self.performance).decision
             opposite=decision.side==("SHORT" if t["direction"]==1 else "LONG")
             since=(prev.get("opposed_since") or stamp) if opposite and 0<=stamp-prev.get("at",0)<=2500 else stamp if opposite else 0
             results[t["id"]]=dict(at=stamp,opposed_since=since,signal=decision.side,mfe=str(max(D(prev.get("mfe","0")),pnl[1])),mae=str(min(D(prev.get("mae","0")),pnl[1])),net=str(pnl[1]))
@@ -409,8 +469,9 @@ class Engine(base.Engine):
             p=snap["positions"].get(t["symbol"])
             if p:
                 item=dict(symbol=t["symbol"],side=t["side"],qty=str(p["amount"]),margin=str(p["margin"]),pnl=str(p["pnl"]),leverage=t["leverage"],state=t["state"],stop=t["stop"],target=t["target"])
-                if t.get("management_version")==position150.VERSION:
+                if t.get("management_version")==position150.VERSION and t.get("entry") and t["state"]=="protected":
                     item.update({k:t[k] for k in ("id","direction","entry","cost","taker_fee","profile","management_version","opened","expires","mfe_net","mae_net")})
+                    item.update(engine_version=t.get("engine_version"),commission_rates=t.get("commission_rates"),funding_estimate=t.get("funding_estimate","0"))
                     item["filled"]=t.get("filled",t["qty"]);item["qty"]=str(abs(p["amount"]))
                 rows.append(item)
         self.position_view=rows
@@ -446,9 +507,10 @@ class Engine(base.Engine):
                 a["net"]=str(a["net"]);a["fees"]=str(a["fees"])
             with closing(connect()) as db:
                 schema(db)
+                events=telemetry160.recent(db)
                 followups=[dict(horizon=h,scheduled=total,observed=n,available=a,average=mean) for h,total,n,a,mean in db.execute("SELECT horizon,COUNT(*),COUNT(observed),COUNT(move),AVG(CAST(move AS REAL)) FROM demo150_followup GROUP BY horizon")]
                 shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
-            result.update(version="1.5.0",fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            result.update(version="1.6.0",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
@@ -463,6 +525,9 @@ class Engine(base.Engine):
             result["message"]="Пауза входов" if result["mode"]=="paused" else "Автоторговля не запущена"
         result["resources"]=dict(cpu_pct=self.cpu_pct,peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024)
         result["position_analysis"]=dict(self.position_signals)
+        result["pipeline"]=dict(self.pipeline)
+        result["adaptation"]=[dict(strategy=k,side="LONG" if sign==1 else "SHORT",**v) for (k,sign),v in self.performance.items()]
+        result["tape"]=dict(last=self.last_record,errors=self.record_errors)
         result["analysis"]=dict(self.analysis_stats)
         result["shadow_pending"]=len(self.shadow.pending)
         return result
@@ -471,7 +536,7 @@ class Engine(base.Engine):
         start=time.monotonic()
         self.profile=get_profile()
         if self.shutting_down.is_set():return
-        super().tick()
+        with demo.cycle_clock():super().tick()
         self.last_cycle_ms=int((time.monotonic()-start)*1000)
         t,c=time.monotonic(),time.process_time()
         prev_t,prev_c=self._cpu_sample
@@ -487,10 +552,17 @@ class Engine(base.Engine):
             start=time.monotonic()
             try:
                 stamp=base.now();profile=self.profile;rows=self.hub.view(stamp)
-                evaluated=[(sym,active140.evaluate(r,profile,stamp,base.FEE_FLOOR,base.SLIP).decision) for sym,r in rows.items()]
+                evaluated=[(sym,intelligence160.evaluate(r,profile,stamp,base.FEE_FLOOR,base.SLIP,stats=self.performance).decision) for sym,r in rows.items()]
                 ranked=sorted(((sym,d) for sym,d in evaluated if d.side!="HOLD"),key=lambda x:x[1].score,reverse=True)
                 self.observe_positions(rows,stamp)
-                self.observe_followups(rows,stamp)
+                if profile=="active" and ranked and not self.stop_entries.is_set() and time.monotonic()>=demo._fast_after:
+                    self.signal_ready.set()
+                try:
+                    if rows and not self.stop_entries.is_set():
+                        telemetry160.record(stamp,rows)
+                        self.last_record=stamp
+                    self.observe_followups(rows,stamp)
+                except Exception:self.record_errors+=1
                 self.analysis_cycles+=1
                 self.analysis_stats=dict(at=stamp,profile=profile,cycles=self.analysis_cycles,observed=len(rows),candidates=len(ranked),reasons=dict(Counter(d.reason for _,d in evaluated)),top=[dict(symbol=s,side=d.side,score=round(d.score*100,1) if profile in active140.EXPERIMENTAL else None,net=d.gross_move-d.stressed_cost) for s,d in ranked[:8]],duration_ms=round((time.monotonic()-start)*1000))
             except Exception:
@@ -499,11 +571,20 @@ class Engine(base.Engine):
 
     def monitor(self,stop):
         analysis_stop=threading.Event()
-        worker=threading.Thread(target=self.analysis_loop,args=(analysis_stop,),daemon=True,name="demo150-analysis")
+        worker=threading.Thread(target=self.analysis_loop,args=(analysis_stop,),daemon=True,name="demo160-analysis")
         worker.start()
         try:
-            while not stop.wait(PROFILES[self.profile]["interval"]):
+            while not stop.is_set():
+                # Wake on fresh candidates; coalesce notifications during
+                # signed I/O. A quiet market still gets periodic reconciliation.
+                deadline=time.monotonic()+PROFILES[self.profile]["interval"]
+                while time.monotonic()<deadline and not stop.is_set():
+                    if self.signal_ready.wait(.2):break
+                if stop.is_set():break
+                self.signal_ready.clear()
+                started=time.monotonic()
                 self.tick()
+                if stop.wait(max(0,1-(time.monotonic()-started))):break
                 # Stop public sockets when not observing an active session.
                 if not base.engaged():
                     if any(t.is_alive() for t in self.feeds.threads):
@@ -549,6 +630,7 @@ def profile(profile:str,request:Request):
         raise HTTPException(403,"Требуется подтверждение Demo")
     return engine.select_profile(profile)
 
+@page.get("/demo160",include_in_schema=False)
 @page.get("/demo150",include_in_schema=False)
 @page.get("/demo140",include_in_schema=False)
 @page.get("/demo131",include_in_schema=False)

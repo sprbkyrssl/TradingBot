@@ -94,14 +94,16 @@ class Hub:
         with self.lock:
             # Prioritise own open positions and keep watchlist stable for warmup.
             active=tuple(sorted(set(active)&self.universe))
-            if self.focus and stamp-self.last_rotate<180000 and set(active)<=set(self.focus):
+            if self.focus and set(self.focus)<=self.universe and stamp-self.last_rotate<90000 and set(active)<=set(self.focus) and (len(self.focus)>=self.focus_limit or stamp-self.last_rotate<15000):
                 return self.focus
             rank=[]
             for s,b in self.books.items():
                 if s not in self.universe or stamp-b.stamp>9000 or (b.ask-b.bid)/b.mid>.001:
                     continue
                 h=self.history[s]
-                move=abs(b.mid/((h[0][1]+h[0][2])/2)-1) if len(h)>=2 else 0
+                recent=[(x+y)/2 for t,x,y in h if 0<=stamp/1000-t<=30]
+                # Include round trips and update activity, not only displacement.
+                move=sum(abs(y/x-1) for x,y in zip(recent,recent[1:]))+len(recent)*.00001
                 liquidity=min(b.bid*b.bid_qty,b.ask*b.ask_qty)
                 if liquidity>=100:
                     rank.append((move*sqrt(min(liquidity,100000)/100),liquidity,s))
@@ -223,7 +225,7 @@ class Hub:
                 b=self.fast.get(s);depth=self.depth.get(s);mark=self.marks.get(s)
                 samples=self.fast_history.get(s,())
                 alt=self.depth_books.get(s)
-                if alt and 0<=stamp-alt.stamp<=FRESH_MS and (not b or not 0<=stamp-b.stamp<=FRESH_MS or alt.stamp>b.stamp):
+                if alt and 0<=stamp-alt.stamp<=FRESH_MS and (not b or not 0<=stamp-b.stamp<=FRESH_MS or alt.stamp>b.stamp or (len(self.depth_history[s])>=5 and len(samples)<5)):
                     b=alt;samples=self.depth_history.get(s,())
                 w=self.flow.get(s,())
                 volumes=[(buy,sell) for sec,buy,sell in w if 0<=stamp//1000-sec<=6]

@@ -39,7 +39,7 @@ INCOME, TRADES = "/fapi/v1/income", "/fapi/v1/userTrades"
 MULTI = "/fapi/v1/multiAssetsMargin"
 GET_LIST = {ALGOS, REGULAR, CONFIG, BRACKET, INCOME, TRADES}
 ALLOWED = {("GET", p) for p in GET_LIST | {ORDER, ALGO, demo.ACCOUNT, demo.MODE, MULTI, COMMISSION}} | {
-    ("POST", ORDER), ("POST", ALGO), ("DELETE", ALGO),
+    ("POST", ORDER), ("DELETE", ORDER), ("POST", ALGO), ("DELETE", ALGO),
     ("POST", LEVERAGE), ("POST", MARGIN)}
 COST_TYPES = {"REALIZED_PNL", "COMMISSION", "FUNDING_FEE"}
 log = logging.getLogger("demo110")
@@ -65,8 +65,11 @@ def require(condition, reason):
 def signed(pair, method, path, **params):
     require(demo.HOST == HOST and (method, path) in ALLOWED, "Demo-only endpoint denied")
     demo.require_on()
+    if method=="DELETE" and path==ORDER:
+        require(set(params)=={"symbol","origClientOrderId"} and params["origClientOrderId"].startswith("bqa11") and params["origClientOrderId"].endswith("mx"),"Only owned maker cancellation")
     if method=="POST" and path==ORDER:
         require(params.get("type")=="LIMIT" and params.get("timeInForce")=="FOK" or
+                params.get("type")=="LIMIT" and params.get("timeInForce")=="GTX" and params.get("reduceOnly")=="true" and params.get("newClientOrderId","").startswith("bqa11") and params.get("newClientOrderId","").endswith("mx") or
                 params.get("type")=="MARKET" and params.get("reduceOnly")=="true","Invalid Demo order type")
     if method=="POST" and path==ALGO:
         require(params.get("reduceOnly")=="true" and params.get("type") in ("STOP_MARKET","TAKE_PROFIT_MARKET"),"Invalid protection")
@@ -246,7 +249,7 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
     gross = min(D(".025"),num(d.gross_move))
     require(d.side in ("LONG","SHORT"),"No directional signal")
     if experimental:
-        require(d.reason=="experimental_signal" and d.strategy=="scalping" and D(".55")<=edge<=1 and gross>0 and D(0)<cost<=D(".01"),"Invalid experimental signal")
+        require(d.reason=="experimental_signal" and (d.strategy=="scalping" or management and management.get("profile")=="active" and d.strategy in ("momentum","trend","breakout","mean_reversion","order_flow")) and D(".55")<=edge<=1 and gross>0 and D(0)<cost<=D(".01"),"Invalid experimental signal")
         strength=int(edge*100)
     else:
         require(gross>cost+D(".0004") and edge>0,"Insufficient net edge")
@@ -292,14 +295,14 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
     require(qty>0 and reserve<=room and qty*price/lev>=MIN_MARGIN and qty*exposure/lev<=MAX_MARGIN,"Margin/quantity below 10 or above cap")
     require(qty>=num(lot["minQty"]) and qty>=num(market["minQty"]) and (not num(market["stepSize"]) or qty%num(market["stepSize"])==0),"Quantity filter")
     require(qty*price>=num(fs["MIN_NOTIONAL"]["notional"]),"Minimum notional")
-    duration={"scalping":120,"momentum":600,"trend":3600,"breakout":900,"mean_reversion":600}[d.strategy]
+    duration={"order_flow":120,"scalping":120,"momentum":600,"trend":3600,"breakout":900,"mean_reversion":600}[d.strategy]
     stamp=now()
     return dict(id="bqa11"+uuid4().hex[:22],symbol=symbol,direction=direction,
                 side="BUY" if direction==1 else "SELL",reverse="SELL" if direction==1 else "BUY",
                 qty=fmt(qty),price=fmt(price),stop=fmt(stop),target=fmt(target),leverage=lev,
                 margin=fmt(qty*price/lev),reserved=fmt(reserve),cost=fmt(cost),strength=strength,
                 strategy=d.strategy,edge=fmt(gross-cost if experimental else edge),gross=fmt(gross),experimental=experimental,opened=stamp,expires=stamp+duration*1000,
-                best="0",risk=fmt(TRADE_RISK),taker_fee=fmt(fee),stop_fraction=fmt(stop_move),target_fraction=fmt(target_move))
+                best="0",gtx_supported="GTX" in c["timeInForce"],risk=fmt(TRADE_RISK),funding_estimate=fmt(abs(funding)),taker_fee=fmt(fee),stop_fraction=fmt(stop_move),target_fraction=fmt(target_move))
 
 
 class Engine:
@@ -436,6 +439,7 @@ class Engine:
                     and filled*entry/t["leverage"]>=MIN_MARGIN and filled*entry/t["leverage"]<=num(t["reserved"])
                     and t["direction"]*(entry-num(t["stop"]))>0 and t["direction"]*(num(t["target"])-entry)>0,
                     "FOK вне расчётных границ")
+            require(filled*(abs(entry-num(t["stop"]))+entry*num(t["cost"]))<=TRADE_RISK,"Execution risk cap")
             self.protect(pair,t)
             t["protected_ms"]=now()
             save(t,"protected","SL / TP подтверждены")
@@ -515,7 +519,7 @@ class Engine:
         if not amount:
             self.finish(pair,t,orders)
             return
-        require(amount==t["direction"]*num(t.get("filled",t["qty"])),"Размер позиции изменён; ручная сверка")
+        require(amount==t["direction"]*num(t.get("remaining",t.get("filled",t["qty"]))),"Размер позиции изменён; ручная сверка")
         expected={t["id"]+"stop",t["id"]+"target"}
         present={a["clientAlgoId"] for a in orders}
         if flatten or t["state"]!="protected" or not expected<=present or now()>=t["expires"]:
@@ -591,12 +595,19 @@ class Engine:
         self.stats["reasons"]=dict(reasons)
         self.message="Кандидаты отклонены фильтрами исполнения"
 
+    def entry_market(self,sym):
+        return public("ticker/bookTicker",symbol=sym),public("premiumIndex",symbol=sym)
+
+    def entry_terms(self,pair,sym):
+        return signed(pair,"GET",COMMISSION,symbol=sym),signed(pair,"GET",BRACKET)
+
     def prepare_entry(self,pair,s,snap,active,room,direction_used,sym,q,m,d,funding):
-        commission=signed(pair,"GET",COMMISSION,symbol=sym)
+        self.entry_stage="commission_bracket"
+        commission,brackets=self.entry_terms(pair,sym)
         actual_fee=num(commission["takerCommissionRate"])
         fee=max(FEE_FLOOR,actual_fee)
         maker=num(commission["makerCommissionRate"]) if "makerCommissionRate" in commission else None
-        br=[b for b in signed(pair,"GET",BRACKET) if b["symbol"]==sym]
+        br=[b for b in brackets if b["symbol"]==sym]
         require(len(br)==1,"Нет плечевых лимитов")
         # Conservative worst maintenance ratio across available tiers.
         tiers=br[0]["brackets"]
@@ -607,27 +618,32 @@ class Engine:
         room=min(room,WORK/2-direction_used[dir])
         # Refresh entry quote and mark after account/config reads.
         original=(num(q["bidPrice"])+num(q["askPrice"]))/2
-        q=public("ticker/bookTicker",symbol=sym)
+        self.entry_stage="initial_plan"
+        q,m=self.entry_market(sym)
         require(abs((num(q["bidPrice"])+num(q["askPrice"]))/2/original-1)<=D(".001"),"Цена ушла от сигнала")
-        m=public("premiumIndex",symbol=sym)
         t=self.build_plan(sym,self.meta[sym],q,m,d,fee,abs(num(m["lastFundingRate"])),room,maintenance,max_lev,maximum)
+        self.entry_stage="configuration"
         cfg=signed(pair,"GET",CONFIG,symbol=sym)
         require(len(cfg)==1 and cfg[0]["symbol"]==sym,"Нет конфигурации пары")
+        changed=cfg[0]["marginType"]!="ISOLATED" or int(cfg[0]["leverage"])!=t["leverage"]
         if cfg[0]["marginType"]!="ISOLATED":
             signed(pair,"POST",MARGIN,symbol=sym,marginType="ISOLATED")
         if int(cfg[0]["leverage"])!=t["leverage"]:
             signed(pair,"POST",LEVERAGE,symbol=sym,leverage=t["leverage"])
-        cfg=signed(pair,"GET",CONFIG,symbol=sym)
-        require(len(cfg)==1 and cfg[0]["marginType"]=="ISOLATED" and cfg[0]["isAutoAddMargin"] is False and int(cfg[0]["leverage"])==t["leverage"],"Изолированная маржа / плечо не подтверждены")
+        if changed:cfg=signed(pair,"GET",CONFIG,symbol=sym)
+        require(len(cfg)==1 and cfg[0]["symbol"]==sym and cfg[0]["marginType"]=="ISOLATED" and cfg[0]["isAutoAddMargin"] is False and int(cfg[0]["leverage"])==t["leverage"],"Изолированная маржа / плечо не подтверждены")
         require(num(cfg[0]["maxNotionalValue"])>=num(t["qty"])*num(t["price"]),"Лимит номинала")
+        self.entry_stage="account_refresh"
         latest=snapshot(pair)
         latest_equity,used,new_room=budget(s,latest,active)
         require(latest_equity>CAP-LOSS and num(s["peak"])-latest_equity<LOSS and abs(latest["wallet"]-snap["wallet"])<=D(".05"),"Лимит убытка / изменение баланса")
         require(set(latest["positions"])==set(snap["positions"]) and not latest["orders"] and num(t["reserved"])<=new_room,"Изменение счёта, повторная сверка")
-        q=public("ticker/bookTicker",symbol=sym)
-        m=public("premiumIndex",symbol=sym)
+        self.entry_stage="price_refresh"
+        q,m=self.entry_market(sym)
         require(abs((num(q["bidPrice"])+num(q["askPrice"]))/2/original-1)<=D(".001"),"Цена ушла от сигнала")
+        self.entry_stage="signal_refresh"
         d=self.revalidate_signal(sym,d,fee,abs(num(m["lastFundingRate"])))
+        self.entry_stage="final_plan"
         fresh=self.build_plan(sym,self.meta[sym],q,m,d,fee,abs(num(m["lastFundingRate"])),min(room,new_room),maintenance,max_lev,min(maximum,num(cfg[0]["maxNotionalValue"])))
         require(fresh["leverage"]==t["leverage"],"Изменилось допустимое плечо")
         t=fresh
@@ -637,7 +653,9 @@ class Engine:
         require(now()-latest["at"]<=15000,"Снимок счёта устарел")
         t["session_started"]=s.get("session_started",s.get("started",0))
         self.finalize_plan(t,d)
+        self.entry_stage="order_or_protection"
         self.enter(pair,t)
+        return t
 
     def build_plan(self,*args):
         return make_plan(*args)
@@ -712,7 +730,8 @@ class Engine:
                 raise
         if equity<=CAP-LOSS or num(s["peak"])-equity>=LOSS:
             s["halt"]="Достигнут порог потерь 500 USDT"
-        if foreign or foreign_orders or regular or snap["orders"]:
+        from .maker160 import owned as owned_maker
+        if foreign or foreign_orders or any(not owned_maker(o,active) for o in regular) or snap["orders"]:
             s["halt"]="Обнаружены сторонние позиции/ордера"
         if used>WORK:
             s["halt"]="Превышен лимит рабочей маржи"
@@ -737,7 +756,7 @@ class Engine:
         if s["mode"]=="closing" and not trades():
             s["mode"]="paused";put_state(s)
             self.message="Закрытие завершено; проверьте Binance Demo"
-        elif s["mode"]=="running" and not self.stop_entries.is_set() and not s.get("halt") and room>=MIN_MARGIN and not any(t["state"]!="protected" for t in trades()):
+        elif s["mode"]=="running" and not self.stop_entries.is_set() and not s.get("halt") and room>=MIN_MARGIN and not any(t["state"]!="protected" for t in trades()) and all(t["state"]=="protected" for t in active) and not regular:
             self.scan(pair,s,snap,active,room)
         else:
             self.message="Сверка позиций / входы отключены / недостаточно резерва"
