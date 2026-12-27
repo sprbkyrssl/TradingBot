@@ -231,7 +231,7 @@ def decision(samples, stamp, fee, funding):
     return d
 
 
-def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_lev, max_notional):
+def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_lev, max_notional, *, experimental=False):
     """Decimal quantity, price and position risk; no upward rounding of size."""
     fs = {f["filterType"]: f for f in c["filters"]}
     p, lot, market = fs["PRICE_FILTER"], fs["LOT_SIZE"], fs["MARKET_LOT_SIZE"]
@@ -244,12 +244,17 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
     direction = 1 if d.side=="LONG" else -1
     edge, cost = num(d.score), max(num(d.stressed_cost), 2*(fee+SLIP)+abs(funding))
     gross = min(D(".025"),num(d.gross_move))
-    require(gross>cost+D(".0004") and edge>0,"Insufficient net edge")
-    strength = min(100, int(55+40*min(D(1),edge/(cost*2))))
+    require(d.side in ("LONG","SHORT"),"No directional signal")
+    if experimental:
+        require(d.reason=="experimental_signal" and d.strategy=="scalping" and D(".55")<=edge<=1 and gross>0 and D(0)<cost<=D(".01"),"Invalid experimental signal")
+        strength=int(edge*100)
+    else:
+        require(gross>cost+D(".0004") and edge>0,"Insufficient net edge")
+        strength = min(100, int(55+40*min(D(1),edge/(cost*2))))
     stop_move = max(D(".0015"),min(D(".006"),gross/2))
     target_move = max(gross,stop_move*D("1.5"),cost+D(".0005"))
     lev = choose_leverage(strength,stop_move,maintenance,cost)
-    lev = min(lev,max_lev)
+    lev = min(lev,max_lev,5 if experimental else 50)
     require(lev>=5,"Liquidation buffer / leverage")
     price = ((ask*(1+SLIP) if direction==1 else bid*(1-SLIP))/tick).to_integral_value(
         ROUND_FLOOR if direction==1 else ROUND_CEILING)*tick
@@ -265,6 +270,8 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
     risk_unit=abs(price-stop)+max(price,ref)*cost
     exposure=max(price,ref,ask)*D("1.005")
     margin_cap=min(MAX_MARGIN,room, D(10)+D(max(0,strength-55))*2)
+    if experimental:
+        margin_cap=min(D("12.5"),room/(1+lev*cost))
     qty=(min(margin_cap*lev/exposure,TRADE_RISK/risk_unit,max_notional/exposure,
              num(lot["maxQty"]),num(market["maxQty"]),
              num(quote["askQty"] if direction==1 else quote["bidQty"]))/step).to_integral_value(ROUND_FLOOR)*step
@@ -278,7 +285,7 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
                 side="BUY" if direction==1 else "SELL",reverse="SELL" if direction==1 else "BUY",
                 qty=fmt(qty),price=fmt(price),stop=fmt(stop),target=fmt(target),leverage=lev,
                 margin=fmt(qty*price/lev),reserved=fmt(reserve),cost=fmt(cost),strength=strength,
-                strategy=d.strategy,edge=fmt(edge),gross=fmt(gross),opened=stamp,expires=stamp+duration*1000,
+                strategy=d.strategy,edge=fmt(gross-cost if experimental else edge),gross=fmt(gross),experimental=experimental,opened=stamp,expires=stamp+duration*1000,
                 best="0",risk=fmt(TRADE_RISK))
 
 
@@ -308,7 +315,7 @@ class Engine:
         net=sum((z["net"] for z in totals.values()),D(0))
         review={}
         for k in totals:
-            series=sorted((t for t in all_rows if t.get("net") is not None and t["strategy"]==k),key=lambda t:t["opened"])
+            series=sorted((t for t in all_rows if t.get("net") is not None and t["strategy"]==k and not t.get("experimental")),key=lambda t:t["opened"])
             if len(series)<40:
                 review[k]={"status":"insufficient_samples","n":len(series)}
                 continue
@@ -553,7 +560,7 @@ class Engine:
         q=public("ticker/bookTicker",symbol=sym)
         require(abs((num(q["bidPrice"])+num(q["askPrice"]))/2/original-1)<=D(".001"),"Цена ушла от сигнала")
         m=public("premiumIndex",symbol=sym)
-        t=make_plan(sym,self.meta[sym],q,m,d,fee,abs(num(m["lastFundingRate"])),room,maintenance,max_lev,maximum)
+        t=self.build_plan(sym,self.meta[sym],q,m,d,fee,abs(num(m["lastFundingRate"])),room,maintenance,max_lev,maximum)
         cfg=signed(pair,"GET",CONFIG,symbol=sym)
         require(len(cfg)==1 and cfg[0]["symbol"]==sym,"Нет конфигурации пары")
         if cfg[0]["marginType"]!="ISOLATED":
@@ -571,13 +578,16 @@ class Engine:
         m=public("premiumIndex",symbol=sym)
         require(abs((num(q["bidPrice"])+num(q["askPrice"]))/2/original-1)<=D(".001"),"Цена ушла от сигнала")
         d=self.revalidate_signal(sym,d,fee,abs(num(m["lastFundingRate"])))
-        fresh=make_plan(sym,self.meta[sym],q,m,d,fee,abs(num(m["lastFundingRate"])),min(room,new_room),maintenance,max_lev,min(maximum,num(cfg[0]["maxNotionalValue"])))
+        fresh=self.build_plan(sym,self.meta[sym],q,m,d,fee,abs(num(m["lastFundingRate"])),min(room,new_room),maintenance,max_lev,min(maximum,num(cfg[0]["maxNotionalValue"])))
         require(fresh["leverage"]==t["leverage"],"Изменилось допустимое плечо")
         t=fresh
         require(not self.stop_entries.is_set(),"Входы остановлены")
         require(now()-latest["at"]<=15000,"Снимок счёта устарел")
         self.finalize_plan(t,d)
         self.enter(pair,t)
+
+    def build_plan(self,*args):
+        return make_plan(*args)
 
     def revalidate_signal(self,sym,d,fee,funding):
         return d
