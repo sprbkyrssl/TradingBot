@@ -25,6 +25,10 @@ def audit(db):
         settled=[t for t in ts if t.get("net") is not None]
         result[version]=dict(intents=len(ts),settled=len(settled),fee=policy.fee_metrics(ts),
             net=str(sum((D(t["net"]) for t in settled),D(0))),
+            verified=sum(bool(t.get("verified_ms")) for t in ts),
+            recovered=dict(Counter(t["recovery_reason"] for t in ts if t.get("recovery_reason"))),
+            faults=dict(Counter(t["execution_fault"] for t in ts if t.get("execution_fault"))),
+            losses_by_fault=dict(Counter("technical" if t.get("execution_fault") else "unclassified" if v!="1.6.1" else "other" for t in settled if D(t["net"])<0)),
             exits=dict(Counter(t.get("exit_reason","unknown") for t in settled)),
             recent=[{k:t.get(k) for k in ("symbol","strategy","direction","gross_pnl","fees","funding","net","exit_reason","mfe_net","mae_net")} for t in settled[:5]])
     if "demo160_events" in tables:

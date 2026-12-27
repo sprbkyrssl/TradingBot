@@ -69,6 +69,8 @@ class Active(unittest.TestCase):
                     self.assertEqual(kw["timeInForce"],"FOK")
                     self.assertEqual(b.trades()[0]["state"],"pending")
                     return dict(clientOrderId=kw["newClientOrderId"],status="FILLED",executedQty=kw["quantity"],avgPrice=kw["price"],orderId=1)
+                if path==b.ALGOS:
+                    return guards(b.trades()[0])
                 if path==b.ALGO:
                     self.assertEqual(kw["reduceOnly"],"true")
                     return dict(clientAlgoId=kw["clientAlgoId"],algoStatus="NEW")
@@ -77,6 +79,12 @@ class Active(unittest.TestCase):
             with patch.object(b,"signed",side_effect=signed) as send,patch.object(b,"public",side_effect=lambda path,**kw:q if path=="ticker/bookTicker" else m),patch.object(b,"snapshot",return_value=snap()),patch.object(e.hub,"status",return_value=dict(streams=info)),patch.object(e.hub,"view",return_value={SYM:r}):
                 e.prepare_entry(pair,s,snap(),[],D(15),{-1:D(0),1:D(0)},SYM,q,m,d,D(".0001"))
             t=b.trades()[0]
-            self.assertEqual(t["state"],"protected");self.assertEqual(t["engine_version"],"1.6.0")
+            self.assertEqual(t["state"],"protected");self.assertEqual(t["engine_version"],"1.6.1")
             self.assertTrue(t["experimental"]);self.assertIn("details",t["features"])
             self.assertEqual(sum(x.args[2]==b.ALGO for x in send.call_args_list),2)
+
+
+def guards(t):
+    return [dict(clientAlgoId=t["id"]+k,symbol=t["symbol"],side=t["reverse"],quantity=t["qty"],
+        orderType=kind,triggerPrice=t[k],reduceOnly=True,workingType="MARK_PRICE",algoStatus="NEW")
+        for k,kind in (("stop","STOP_MARKET"),("target","TAKE_PROFIT_MARKET"))]

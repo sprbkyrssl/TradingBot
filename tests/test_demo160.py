@@ -154,7 +154,7 @@ class Demo160(unittest.TestCase):
 
     def test_routes_and_read_guard(self):
         client=TestClient(app)
-        self.assertIn("1.6.0",client.get("/demo160").text)
+        self.assertIn("1.6.1",client.get("/demo160").text)
         self.assertEqual(client.get("/demo120/status").status_code,403)
         self.assertEqual(client.get("/demo150").status_code,200)
 
@@ -205,4 +205,26 @@ class Demo160(unittest.TestCase):
             d=i.evaluate(r,"active",stamp,.0005,.0005,preferred="momentum").decision
             q=r["book"].wire();m=r["mark"]
             cfg=[dict(symbol=SYM,marginType="ISOLATED",isAutoAddMargin=False,leverage=5,maxNotionalValue="100000")]
-        
+            from tests.test_demo140 import guards
+            def signed(pair,method,path,**kw):
+                if path==b.COMMISSION:return {"takerCommissionRate":".0005"}
+                if path==b.BRACKET:return [dict(symbol=SYM,brackets=[dict(initialLeverage=50,maintMarginRatio=".004",notionalFloor="0",notionalCap="100000")])]
+                if path==b.CONFIG:return cfg
+                if path==b.ORDER:
+                    self.assertEqual(kw["timeInForce"],"FOK")
+                    self.assertEqual(b.trades()[0]["state"],"pending")
+                    return dict(clientOrderId=kw["newClientOrderId"],status="FILLED",executedQty=kw["quantity"],avgPrice=kw["price"],orderId=1)
+                if path==b.ALGOS:
+                    return guards(b.trades()[0])
+                if path==b.ALGO:
+                    self.assertEqual(kw["reduceOnly"],"true")
+                    return dict(clientAlgoId=kw["clientAlgoId"],algoStatus="NEW")
+                self.fail("unexpected call "+path)
+            info={k:dict(connected=True,last=stamp) for k in ("broad","depth","market")}
+            with patch.object(b,"signed",side_effect=signed) as send,patch.object(b,"public",side_effect=lambda path,**kw:q if path=="ticker/bookTicker" else m),patch.object(b,"snapshot",return_value=snap()),patch.object(e.hub,"status",return_value=dict(streams=info)),patch.object(e.hub,"view",return_value={SYM:r}):
+                e.prepare_entry(pair,s,snap(),[],D(15),{-1:D(0),1:D(0)},SYM,q,m,d,D(".0001"))
+            t=b.trades()[0]
+            self.assertEqual(t["strategy"],"momentum");self.assertTrue(t["verified_ms"]);self.assertEqual(t["state"],"protected");self.assertEqual(t["engine_version"],"1.6.1")
+            self.assertTrue(t["experimental"]);self.assertIn("details",t["features"])
+            self.assertEqual(sum(x.args[2]==b.ALGO for x in send.call_args_list),2)
+

@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse
 
 from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130, connection131, active140, position150
 from .history import connect
-from . import intelligence160, maker160, telemetry160
+from . import intelligence160, maker160, telemetry160, fill161
 
 PROFILES={
     "adaptive":dict(interval=5,cooldown=60,max_attempts=6,margin=100,window=15,hold=120,net_goal=".20",edge=.0005),
@@ -154,6 +154,9 @@ class Engine(base.Engine):
         self.signal_ready=threading.Event()
         self.performance={}
         self.term_cache={}
+        self.terms_lock=threading.RLock()
+        self.prefetch_thread=None
+        self.prefetch_at=0.
         self.entry_stage="idle"
         self.pipeline=Counter()
         self.record_errors=0
@@ -237,14 +240,45 @@ class Engine(base.Engine):
         base.require(book.symbol==sym and mark["symbol"]==sym and 0<=stamp-book.stamp<=3000 and 0<=stamp-mark["time"]<=9000,"stale_execution_quote")
         return book.wire(),mark
 
+    def prefetch(self,pair,s):
+        # Only public contract selection + read-only fee/bracket data. Never
+        # sign an order or cache portfolio state in this worker.
+        now=time.monotonic()
+        top=self.analysis_stats.get("top") or []
+        if (self.profile!="active" or not top or self.stop_entries.is_set()
+            or s["mode"]!="running" or now<demo._fast_after or now-self.prefetch_at<10
+            or self.prefetch_thread and self.prefetch_thread.is_alive()
+            or not 0<=base.now()-self.analysis_stats.get("at",0)<2000):return
+        sym=top[0]["symbol"]
+        if sym not in self.meta:return
+        def warm():
+            try:
+                with demo.cycle_clock():self.entry_terms(pair,sym)
+            except HTTPException as exc:
+                if exc.status_code==429:
+                    demo._entries_after=max(demo._entries_after,time.monotonic()+300)
+                    demo._fast_after=max(demo._fast_after,time.monotonic()+300)
+            except Exception:base.log.warning("Demo terms unavailable")
+        self.prefetch_at=now
+        self.prefetch_thread=threading.Thread(target=warm,daemon=True,name="demo161-terms")
+        self.prefetch_thread.start()
+
     def entry_terms(self,pair,sym):
+        with self.terms_lock:return self.read_terms(pair,sym)
+
+    def read_terms(self,pair,sym):
         # Only short-lived account-specific fee/bracket metadata. Never
         # reuse balances, orders, leverage configuration or positions.
         key=(base.identity(pair),sym)
         now=time.monotonic()
         cached=self.term_cache.get(key)
         if cached and 0<=now-cached[0]<30:return cached[1]
-        values=super().entry_terms(pair,sym)
+        fee=base.signed(pair,"GET",base.COMMISSION,symbol=sym)
+        tiers=self.term_cache.get((key[0],None))
+        if not tiers or not 0<=now-tiers[0]<30:
+            tiers=(now,base.signed(pair,"GET",base.BRACKET))
+            self.term_cache[(key[0],None)]=tiers
+        values=(fee,tiers[1])
         if len(self.term_cache)>=64:self.term_cache.clear()
         self.term_cache[key]=(now,(values[0],[x for x in values[1] if x["symbol"]==sym]))
         return self.term_cache[key][1]
@@ -365,7 +399,7 @@ class Engine(base.Engine):
 
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
-        t["engine_version"]="1.6.0"
+        t["engine_version"]="1.6.1"
         t["signal_checked_ms"]=base.now()
         t["features"]=self._fresh_features
         self._fresh_features={}
@@ -390,7 +424,8 @@ class Engine(base.Engine):
         expected={t["id"]+"stop",t["id"]+"target"}
         amount=p["amount"] if p else D(0)
         if t.get("management_version")==position150.VERSION and amount and t["state"]=="protected" and not t.get("exit_id") and amount==t["direction"]*D(t.get("filled",t["qty"])):
-            if flatten or not expected<={a["clientAlgoId"] for a in orders}:
+            if flatten or not expected<={a["clientAlgoId"] for a in orders} or (t.get("verified_ms") and not fill161.verified(t,orders)):
+                if not flatten:self.entry_fault(t,"exchange_protection_missing")
                 self.close_position(pair,t,amount,"account_emergency" if flatten else "exchange_protection_missing")
                 return
             stamp=base.now()
@@ -510,14 +545,19 @@ class Engine(base.Engine):
                 events=telemetry160.recent(db)
                 followups=[dict(horizon=h,scheduled=total,observed=n,available=a,average=mean) for h,total,n,a,mean in db.execute("SELECT horizon,COUNT(*),COUNT(observed),COUNT(move),AVG(CAST(move AS REAL)) FROM demo150_followup GROUP BY horizon")]
                 shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
-            result.update(version="1.6.0",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            result.update(version="1.6.1",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
                 avg_entry_ms=sum(latencies)/len(latencies) if latencies else None,
                 positions=self.position_view,cycle_ms=self.last_cycle_ms,profile_settings=PROFILES[get_profile()])
+            current=[t for t in ledger if t.get("engine_version")==position150.VERSION]
+            current.sort(key=lambda t:t.get("state")=="done")
+            result["execution161"]=[{k:t.get(k) for k in ("symbol","state","submitted_ms","response_ms","entry_ack_ms","stop_ack_ms","target_ack_ms","verified_ms","execution_fault","recovery_reason","exit_reason")} for t in current[:12]]
+            result["loss161"]=dict(Counter("technical" if t.get("execution_fault") else "other" for t in current if D(t.get("net") or 0)<0))
             self._status_cache=dict(result);self._cache_at=stamp
         result["streams"]=self.hub.status()
+        result["request_ms"]=base.request_ms.copy()
         result["connection"]=self.connection.view()
         result["reconciliation"]=dict(last_check=self.last_check,retry=self.retry,
                                       errors=self.errors, message=self.message)
@@ -630,6 +670,7 @@ def profile(profile:str,request:Request):
         raise HTTPException(403,"Требуется подтверждение Demo")
     return engine.select_profile(profile)
 
+@page.get("/demo161",include_in_schema=False)
 @page.get("/demo160",include_in_schema=False)
 @page.get("/demo150",include_in_schema=False)
 @page.get("/demo140",include_in_schema=False)
