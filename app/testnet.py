@@ -88,7 +88,22 @@ def cycle_clock():
     try:
         yield
     finally:
+        conn=_clock_scope.get().get("conn")
         _clock_scope.reset(token)
+        if conn is not None:conn.close()
+
+@contextmanager
+def transport():
+    # Reuse only within a single executor cycle. A failed write is never replayed.
+    scope=_clock_scope.get()
+    if scope is None:
+        with closing(http.client.HTTPSConnection(HOST,timeout=12)) as conn:yield conn
+        return
+    if "conn" not in scope:scope["conn"]=http.client.HTTPSConnection(HOST,timeout=12)
+    try:yield scope["conn"]
+    except BaseException:
+        scope.pop("conn").close()
+        raise
 
 def request_time():
     scope=_clock_scope.get()
@@ -113,9 +128,9 @@ def observe_usage(response):
     except (TypeError,ValueError,AttributeError):
         return
     if weight>=800 or count>=200:
-        _fast_after=time.monotonic()+60
+        _fast_after=max(_fast_after,time.monotonic()+60)
         if weight>=1400 or count>=400:
-            _entries_after=time.monotonic()+15
+            _entries_after=max(_entries_after,time.monotonic()+15)
 
 def _send(method, route, pair, params=None, *, expect_list=False):
     query=urlencode(dict(params or {},recvWindow=5000,timestamp=request_time()))
@@ -123,7 +138,7 @@ def _send(method, route, pair, params=None, *, expect_list=False):
     wire=query+'&signature='+signature
     # Keep signed URLs away from normal httpx INFO logging. No proxy or redirects.
     try:
-        with closing(http.client.HTTPSConnection(HOST,timeout=12)) as conn:
+        with transport() as conn:
             conn.request(method,route if method=='POST' else route+'?'+wire,
                          body=wire if method=='POST' else None,
                          headers={'X-MBX-APIKEY':pair[0],'Content-Type':'application/x-www-form-urlencoded'})
@@ -147,7 +162,10 @@ def _send(method, route, pair, params=None, *, expect_list=False):
                 if code==-1021:
                     fail('Ошибка времени подписанного запроса. Проверьте синхронизацию часов.'+suffix,502)
                 fail('Binance Demo отклонил запрос. Проверьте права демосчёта и параметры.'+suffix,502)
-            data=json.loads(response.read(4000000))
+            raw=response.read(4000000)
+            if len(raw)>=4000000:fail("Oversized Demo response",502)
+            if _clock_scope.get() is not None and response.read(1):fail("Incomplete Demo response",502)
+            data=json.loads(raw)
             if not isinstance(data, list if expect_list else dict) or (not expect_list and 'code' in data and not (str(data['code'])=='200' and (method=='DELETE' or (method=='POST' and route=='/fapi/v1/marginType')))):
                 fail('Неожиданный ответ Testnet',502)
             return data

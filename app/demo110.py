@@ -6,6 +6,7 @@ Signal strength is a heuristic, not a calibrated probability.
 """
 from __future__ import annotations
 
+from . import fill161
 from collections import Counter, defaultdict, deque
 from contextlib import closing, contextmanager
 from decimal import Decimal as D, ROUND_FLOOR, ROUND_CEILING
@@ -62,6 +63,8 @@ def require(condition, reason):
         raise HTTPException(409, reason)
 
 
+request_ms={}
+
 def signed(pair, method, path, **params):
     require(demo.HOST == HOST and (method, path) in ALLOWED, "Demo-only endpoint denied")
     demo.require_on()
@@ -77,7 +80,9 @@ def signed(pair, method, path, **params):
         require(type(params.get("leverage")) is int and 5<=params["leverage"]<=50,"Leverage outside cap")
     if method=="POST" and path==MARGIN:
         require(params.get("marginType")=="ISOLATED","Cross margin denied")
-    return demo._send(method, path, pair, params, expect_list=path in GET_LIST)
+    started=time.monotonic()
+    try:return demo._send(method, path, pair, params, expect_list=path in GET_LIST)
+    finally:request_ms[method+" "+path]=round((time.monotonic()-started)*1000)
 
 
 def public(path, **params):
@@ -276,7 +281,16 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
         ROUND_CEILING if direction==1 else ROUND_FLOOR)*tick
     target = (price*(1+direction*target_move)/tick).to_integral_value(
         ROUND_FLOOR if direction==1 else ROUND_CEILING)*tick
-    require(min(direction*(ref-stop),direction*(target-ref),direction*(target-price))>0,"Invalid stop/target")
+    # Mark and limit may straddle a tick. Round TP away from both. A stop
+    # adjustment must fit the original leverage and volatility risk envelope.
+    if direction*(target-ref)<=0 or direction*(target-price)<=0:
+        anchor=max(ref,price) if direction==1 else min(ref,price)
+        target=((anchor/tick).to_integral_value(ROUND_FLOOR if direction==1 else ROUND_CEILING)+direction)*tick
+    if min(direction*(ref-stop),direction*(price-stop))<=0:
+        anchor=min(ref,price) if direction==1 else max(ref,price)
+        stop=((anchor/tick).to_integral_value(ROUND_CEILING if direction==1 else ROUND_FLOOR)-direction)*tick
+        require(abs(price-stop)<=price*stop_move,"stop_tick_outside_risk")
+    require(min(direction*(ref-stop),direction*(target-ref),direction*(target-price),direction*(price-stop))>0,"invalid_trigger_tick")
     require(all(num(p["minPrice"])<=v<=num(p["maxPrice"]) for v in (price,stop,target)),"Price filter")
     if "PERCENT_PRICE" in fs:
         f=fs["PERCENT_PRICE"]
@@ -384,6 +398,7 @@ class Engine:
                 s=dict(identity=identity(pair),baseline=fmt(snap["equity"]),wallet=fmt(snap["wallet"]),
                        started=now(),peak="1000",halt=None,income_since=now(),income_seen=[],income_net="0")
             if s.get("mode")!="running":s["session_started"]=now()
+            s.pop("execution_fault",None)
             s["mode"]="running"
             put_state(s)
             self.message="Прогрев котировок"
@@ -411,28 +426,90 @@ class Engine:
 
     def protect(self,pair,t):
         for suffix,kind in (("stop","STOP_MARKET"),("target","TAKE_PROFIT_MARKET")):
+            self.entry_stage="protect_"+suffix
             cid=t["id"]+suffix
             result=signed(pair,"POST",ALGO,symbol=t["symbol"],side=t["reverse"],type=kind,
                           algoType="CONDITIONAL",clientAlgoId=cid,triggerPrice=t[suffix],
                           workingType="MARK_PRICE",quantity=t["qty"],reduceOnly="true")
+            for key in ("clientAlgoId","algoStatus"):
+                require(key in result,"missing_guard_field:"+key)
             require(result.get("clientAlgoId")==cid and result.get("algoStatus")=="NEW","Защита не подтверждена")
-        save(t,"protected","SL / TP подтверждены")
+            t[suffix+"_ack_ms"]=now()
+            save(t,"protecting","ACK "+suffix)
+        if t.get("engine_version")=="1.6.1":
+            self.entry_stage="verify_guards"
+            guards=signed(pair,"GET",ALGOS,symbol=t["symbol"])
+            require(fill161.verified(t,guards),"SL/TP verification failed")
+            t["verified_ms"]=now()
+
+    def entry_fault(self,t,code):
+        t["execution_fault"]=code
+        save(t,t["state"],code)
+        self.stop_entries.set()
+        s=state()
+        if s and s.get("mode")=="running":
+            s.update(mode="paused",execution_fault=code)
+            put_state(s)
+        self.message="Пауза после ошибки исполнения: "+code
+
+    def lookup_entry(self,pair,t):
+        t["lookup_ms"]=now()
+        try:
+            r=signed(pair,"GET",ORDER,symbol=t["symbol"],origClientOrderId=t["id"])
+            try:return fill161.decode(t,r)
+            except fill161.Incomplete as missing:
+                if str(missing)!="avgPrice":raise
+                # GET confirmed the exact client ID, quantity, order and terminal
+                # status. Recover VWAP only from that order's complete executions.
+                rows=signed(pair,"GET",TRADES,symbol=t["symbol"],orderId=r["orderId"],limit=1000)
+                if not 0<len(rows)<1000 or any(str(x.get("orderId"))!=str(r["orderId"]) or
+                    x.get("side")!=t["side"] or x.get("symbol")!=t["symbol"] for x in rows):raise
+                total=sum(fill161.amount(x,"qty") for x in rows)
+                if not total or total!=num(r["executedQty"]):raise
+                value=sum(fill161.amount(x,"qty")*fill161.amount(x,"price") for x in rows)
+                return fill161.decode(t,dict(r,avgPrice=value/total))
+        except fill161.Incomplete as exc:
+            self.entry_fault(t,"lookup:"+str(exc))
+            raise HTTPException(409,"Сверка входа: "+str(exc)) from None
+        except Exception:
+            self.entry_fault(t,"lookup_unresolved")
+            raise
 
     def enter(self,pair,t):
+        t["submitted_ms"]=now()
         save(t,"pending","Записано намерение входа",create=True)
-        r=signed(pair,"POST",ORDER,symbol=t["symbol"],side=t["side"],type="LIMIT",timeInForce="FOK",
-                 price=t["price"],quantity=t["qty"],newClientOrderId=t["id"],newOrderRespType="RESULT")
-        require(r.get("clientOrderId")==t["id"] and r.get("status") in old.TERMINAL,"Неоднозначный результат входа")
-        filled=num(r["executedQty"])
+        try:
+            r=signed(pair,"POST",ORDER,symbol=t["symbol"],side=t["side"],type="LIMIT",timeInForce="FOK",
+                     price=t["price"],quantity=t["qty"],newClientOrderId=t["id"],newOrderRespType="RESULT")
+            t["response_ms"]=now()
+            decoded=fill161.decode(t,r)
+        except (fill161.Incomplete,HTTPException,TimeoutError) as exc:
+            if isinstance(exc,HTTPException) and (exc.status_code!=502 or t.get("engine_version")!="1.6.1"):
+                self.entry_fault(t,"entry_http_"+str(exc.status_code))
+                raise
+            t["recovery_reason"]=str(exc) if isinstance(exc,fill161.Incomplete) else "transport"
+            save(t,"pending","Проверка по ID")
+            decoded=self.lookup_entry(pair,t)
+        except Exception as exc:
+            self.entry_fault(t,"entry_"+type(exc).__name__)
+            raise
+        if t.get("recovery_reason") and decoded[0]:
+            if now()>=t["expires"]:
+                return self.accept_fill(pair,t,decoded,"expired_on_recovery")
+        self.accept_fill(pair,t,decoded)
+
+    def accept_fill(self,pair,t,decoded,emergency=None):
+        filled,price,oid=decoded
         if not filled:
             save(t,"done","FOK без исполнения")
             return
-        # Record the actual fill before any further I/O.
-        t["filled"]=fmt(filled)
-        t["entry"]=fmt(num(r["avgPrice"]))
-        t["entry_order"]=str(r["orderId"])
-        t["entry_ack_ms"]=now()
-        save(t,"filled","Вход подтверждён; ставим защиту")
+        t.update(filled=fmt(filled),entry=fmt(price),entry_order=oid,entry_ack_ms=now())
+        save(t,"filled","Вход подтверждён")
+        if emergency:
+            self.entry_fault(t,emergency)
+            self.close_position(pair,t,t["direction"]*filled,emergency)
+            return
+        self.entry_stage="fill_validation"
         try:
             entry=num(t["entry"])
             require(filled==num(t["qty"]) and entry>0 and filled*entry/t["leverage"]<=MAX_MARGIN
@@ -440,11 +517,13 @@ class Engine:
                     and t["direction"]*(entry-num(t["stop"]))>0 and t["direction"]*(num(t["target"])-entry)>0,
                     "FOK вне расчётных границ")
             require(filled*(abs(entry-num(t["stop"]))+entry*num(t["cost"]))<=TRADE_RISK,"Execution risk cap")
+            self.entry_stage="protection"
             self.protect(pair,t)
             t["protected_ms"]=now()
             save(t,"protected","SL / TP подтверждены")
         except Exception:
-            self.close_position(pair,t,filled,"Авария установки защиты")
+            self.entry_fault(t,self.entry_stage+"_failed")
+            self.close_position(pair,t,t["direction"]*filled,t["execution_fault"])
             raise
 
     def finish(self,pair,t,orders):
@@ -507,15 +586,23 @@ class Engine:
     def reconcile(self,pair,t,p,orders,flatten):
         amount=p["amount"] if p else D(0)
         if t["state"]=="pending":
-            r=signed(pair,"GET",ORDER,symbol=t["symbol"],origClientOrderId=t["id"])
-            require(r.get("clientOrderId")==t["id"] and r.get("status") in old.TERMINAL,"Неоднозначный вход")
-            filled=num(r["executedQty"])
+            try:decoded=self.lookup_entry(pair,t)
+            except Exception:
+                # No blind close on a foreign/unknown position. Keep ID for
+                # subsequent reconciliation and require manual Demo inspection.
+                self.message="Сверка входа не завершена. Проверьте позицию и защиту в Binance Demo"
+                raise
+            filled,price,oid=decoded
             if not filled:
                 require(not amount,"Неожиданная позиция")
                 save(t,"done","FOK без исполнения")
                 return
-            t["filled"]=fmt(filled);t["entry"]=fmt(num(r["avgPrice"]));t["entry_order"]=str(r["orderId"])
-            save(t,"filled","Вход восстановлен")
+            if amount:
+                require(amount==t["direction"]*filled,"Размер восстановленной позиции изменён")
+                emergency="recovery_flatten" if flatten or now()>=t["expires"] or orders else None
+                return self.accept_fill(pair,t,decoded,emergency)
+            t.update(filled=fmt(filled),entry=fmt(price),entry_order=oid,entry_ack_ms=now())
+            save(t,"filled","Восстановлен вход без открытой позиции")
         if not amount:
             self.finish(pair,t,orders)
             return
@@ -523,7 +610,11 @@ class Engine:
         expected={t["id"]+"stop",t["id"]+"target"}
         present={a["clientAlgoId"] for a in orders}
         if flatten or t["state"]!="protected" or not expected<=present or now()>=t["expires"]:
-            self.close_position(pair,t,amount,"Закрытие / истечение / потеря защиты")
+            reason=("account_emergency" if flatten else t.get("exit_reason") or
+                    ("interrupted_"+t["state"] if t["state"]!="protected" else
+                     "потеря защиты" if not expected<=present else "position_hard_timeout"))
+            if t["state"] in ("filled","protecting"):self.entry_fault(t,reason)
+            self.close_position(pair,t,amount,reason)
             return
         entry=num(t["entry"])
         move=p["pnl"]/(abs(amount)*entry)
@@ -653,6 +744,7 @@ class Engine:
         require(now()-latest["at"]<=15000,"Снимок счёта устарел")
         t["session_started"]=s.get("session_started",s.get("started",0))
         self.finalize_plan(t,d)
+        require(time.monotonic()>=demo._entries_after,"api_usage_backoff")
         self.entry_stage="order_or_protection"
         self.enter(pair,t)
         return t
@@ -669,6 +761,8 @@ class Engine:
     def on_snapshot(self,s,snap,active):
         pass
 
+    def prefetch(self,pair,s):pass
+
     def cycle(self):
         s=state()
         if not s or (s["mode"] not in ("running","closing") and not trades()):
@@ -682,6 +776,7 @@ class Engine:
         require(identity(pair)==s["identity"],"Ключ Demo изменился")
         require(signed(pair,"GET",demo.MODE).get("dualSidePosition") is False,"Режим счёта изменён")
         require(signed(pair,"GET",MULTI).get("multiAssetsMargin") is False,"USDT режим изменён")
+        self.prefetch(pair,s)
         snap=snapshot(pair)
         active=trades()
         orders=signed(pair,"GET",ALGOS)

@@ -4,7 +4,7 @@ from math import isfinite
 from statistics import median
 
 FEE_SHARE=D(".10")
-VERSION="1.6.0"
+VERSION="1.6.1"
 HORIZONS=(10,30,60,180,300)
 
 def sizing(strength):

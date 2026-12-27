@@ -6,7 +6,7 @@ from . import active140
 from .intelligence130 import Evaluation
 from .strategies50 import Decision
 
-VERSION="1.6.0"
+VERSION="1.6.1"
 
 def outcomes(ledger):
     """Bounded, version-specific ranking adjustment. Does not control size."""
