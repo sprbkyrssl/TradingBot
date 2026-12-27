@@ -101,7 +101,7 @@ class Signals(unittest.TestCase):
         r=row();r["samples"]=r["samples"][:2]
         self.assertEqual(n.signal(r,"turbo",T).reason,"warming_price")
     def test_fee_and_attempt_rate(self):
-        self.assertEqual(n.admission([dict(opened=T-i*1000) for i in range(8)],"turbo",T),"order_rate")
+        self.assertEqual(n.admission([dict(opened=T-i*1000) for i in range(30)],"turbo",T),"order_rate")
         self.assertEqual(n.admission([dict(opened=T-120000,closed=T-1000,fees="15")],"turbo",T),"hourly_fee_budget")
         self.assertIsNone(n.admission([],"turbo",T))
     def test_loss_streak(self):

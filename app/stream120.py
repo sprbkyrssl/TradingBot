@@ -9,7 +9,7 @@ import time
 from websockets.sync.client import connect
 
 HOST = "demo-fstream.binance.com"
-FOCUS_LIMIT = 24
+FOCUS_LIMIT = 64
 MAX_SYMBOLS = 3000
 FRESH_MS = 3000
 SYMBOL = re.compile(r"[A-Z0-9_]{2,55}USDT\Z")
@@ -56,12 +56,15 @@ class Hub:
         self.lock=RLock()
         self.universe=frozenset()
         self.focus=()
+        self.focus_limit=24
         self.generation=0
         self.books={}
         self.fast={}
         self.history=defaultdict(lambda:deque(maxlen=72))
         self.fast_history=defaultdict(lambda:deque(maxlen=305))
         self.depth={}
+        self.depth_books={}
+        self.depth_history=defaultdict(lambda:deque(maxlen=305))
         self.flow=defaultdict(lambda:deque(maxlen=24))
         self.flow_ids={}
         self.marks={}
@@ -75,9 +78,16 @@ class Hub:
             raise ValueError("universe")
         with self.lock:
             self.universe=checked
-            for d in (self.books,self.fast,self.history,self.fast_history,self.depth,self.flow,self.flow_ids,self.marks):
+            for d in (self.books,self.fast,self.history,self.fast_history,self.depth,self.depth_books,self.depth_history,self.flow,self.flow_ids,self.marks):
                 for s in set(d)-checked:
                     d.pop(s,None)
+
+    def set_focus_limit(self,limit):
+        with self.lock:
+            new=max(24,min(FOCUS_LIMIT,int(limit)))
+            if new!=self.focus_limit:
+                self.focus_limit=new
+                self.last_rotate=0
 
     def rotate(self, active=(), stamp=None):
         stamp=stamp or ms()
@@ -97,14 +107,14 @@ class Hub:
                     rank.append((move*sqrt(min(liquidity,100000)/100),liquidity,s))
             top=[x[2] for x in sorted(rank,reverse=True) if x[2] not in active]
             # Keep up to 18 liquid existing symbols; rotate at most six slots.
-            stable=[s for s in top if s in self.focus][:max(0,18-len(active))]
+            stable=[s for s in top if s in self.focus][:max(0,self.focus_limit*3//4-len(active))]
             additions=[s for s in top if s not in stable and s not in self.focus]
             remaining=[s for s in top if s not in stable and s not in additions]
-            new=tuple(sorted((list(active)+stable+additions+remaining)[:FOCUS_LIMIT]))
+            new=tuple(sorted((list(active)+stable+additions+remaining)[:self.focus_limit]))
             self.last_rotate=stamp
             if new!=self.focus:
                 self.focus=new;self.generation+=1;self.rotations+=1
-                for cache in (self.fast,self.fast_history,self.depth,self.flow,self.flow_ids):
+                for cache in (self.fast,self.fast_history,self.depth,self.depth_books,self.depth_history,self.flow,self.flow_ids):
                     for sym in set(cache)-set(new):cache.pop(sym,None)
                 # Prevent new entries until both new subscriptions reconnect.
                 self.info["depth"]["connected"]=False
@@ -123,7 +133,7 @@ class Hub:
             if route=="broad":
                 self.books.clear();self.history.clear()
             elif route=="depth":
-                self.fast.clear();self.fast_history.clear();self.depth.clear()
+                self.fast.clear();self.fast_history.clear();self.depth.clear();self.depth_books.clear();self.depth_history.clear()
             else:
                 self.flow.clear();self.flow_ids.clear();self.marks.clear()
 
@@ -176,6 +186,9 @@ class Hub:
                         if len(bids)<5 or len(asks)<5 or max(x for x,_ in bids)>=min(x for x,_ in asks):raise ValueError("depth")
                         b=sum(x*y for x,y in bids);a=sum(x*y for x,y in asks)
                         self.depth[s]=(ts,(b-a)/(b+a),seq)
+                        bid,bq=max(bids);ask,aq=min(asks)
+                        quote=Book(s,ts,bid,ask,bq,aq,seq)
+                        self.depth_books[s]=quote;self.append_sample(self.depth_history[s],quote)
                     elif kind=="aggTrade" and route=="market":
                         ts=timestamp(r["T"],at,FRESH_MS)
                         timestamp(r["E"],at,FRESH_MS)
@@ -208,6 +221,10 @@ class Hub:
             rows={}
             for s in self.focus:
                 b=self.fast.get(s);depth=self.depth.get(s);mark=self.marks.get(s)
+                samples=self.fast_history.get(s,())
+                alt=self.depth_books.get(s)
+                if alt and 0<=stamp-alt.stamp<=FRESH_MS and (not b or not 0<=stamp-b.stamp<=FRESH_MS or alt.stamp>b.stamp):
+                    b=alt;samples=self.depth_history.get(s,())
                 w=self.flow.get(s,())
                 volumes=[(buy,sell) for sec,buy,sell in w if 0<=stamp//1000-sec<=6]
                 buy=sum(x for x,_ in volumes);sell=sum(y for _,y in volumes)
@@ -215,7 +232,7 @@ class Hub:
                     depth=depth[1] if depth and 0<=stamp-depth[0]<=FRESH_MS else None,
                     flow=(buy-sell)/(buy+sell) if len(volumes)>=2 and buy+sell>=100 and w and stamp//1000-w[-1][0]<=3 else None,
                     mark=dict(mark) if mark and 0<=stamp-mark["time"]<=9000 else None,
-                    samples=list(self.fast_history.get(s,())),broad=list(self.history.get(s,())))
+                    samples=list(samples),broad=list(self.history.get(s,())))
             return rows
 
     def status(self):

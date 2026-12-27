@@ -16,13 +16,15 @@ from math import isfinite
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130, connection131
+from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130, connection131, active140
 from .history import connect
 
 PROFILES={
-    "adaptive":dict(interval=10,cooldown=60,max_attempts=3,margin=100,window=15,hold=120,net_goal=".20",edge=.0005),
-    "scalping":dict(interval=8,cooldown=30,max_attempts=5,margin=35,window=10,hold=60,net_goal=".10",edge=.0005),
-    "turbo":dict(interval=6,cooldown=15,max_attempts=8,margin=25,window=6,hold=30,net_goal=".10",edge=.0006),
+    "adaptive":dict(interval=5,cooldown=60,max_attempts=6,margin=100,window=15,hold=120,net_goal=".20",edge=.0005),
+    "scalping":dict(interval=4,cooldown=30,max_attempts=15,margin=35,window=10,hold=60,net_goal=".10",edge=.0005),
+    "turbo":dict(interval=3,cooldown=15,max_attempts=30,margin=25,window=6,hold=30,net_goal=".10",edge=.0006),
+    "active":dict(interval=3,cooldown=15,max_attempts=60,margin=15,window=6,hold=60,net_goal=".10",edge=0),
+    "research":dict(interval=5,cooldown=30,max_attempts=10,margin=15,window=6,hold=90,net_goal=".10",edge=0),
 }
 FEE_HOUR=D(15)
 MAX_STREAK=5
@@ -136,6 +138,10 @@ class Engine(base.Engine):
         self.cpu_pct=0.
         self.connection=connection131.Connection()
         self.shutting_down=threading.Event()
+        self.analysis_stats={}
+        self.analysis_cycles=0
+        self._focus_at=0
+        self._fresh_features={}
 
     def select_profile(self,profile):
         base.require(profile in PROFILES,"Неизвестный профиль")
@@ -216,7 +222,7 @@ class Engine(base.Engine):
         recent={t["symbol"] for t in journal if stamp-t.get("closed",t.get("updated",t["opened"]))<PROFILES[self.profile]["cooldown"]*1000}
         candidates=[];evaluations={};symbol_reasons={}
         for sym,r in rows.items():
-            e=intelligence130.evaluate(r,self.profile,stamp,base.FEE_FLOOR,base.SLIP)
+            e=active140.evaluate(r,self.profile,stamp,base.FEE_FLOOR,base.SLIP)
             evaluations[sym]=e;d=e.decision
             symbol_reasons[sym]=d.reason
             if d.side=="HOLD":diagnostics[d.reason]+=1;continue
@@ -245,10 +251,12 @@ class Engine(base.Engine):
                     db.execute("DELETE FROM demo130_shadow WHERE rowid NOT IN (SELECT rowid FROM demo130_shadow ORDER BY rowid DESC LIMIT 10000)")
         except Exception:
             base.log.warning("Optional shadow telemetry unavailable")
+        if self.profile in active140.EXPERIMENTAL and len(active)>=4:
+            block="experimental_position_cap"
         if block:
             self.stats["reasons"][block]=1;self.message="Входы временно ограничены: "+block;return
         if not candidates:
-            self.message="WebSocket: прогрев / ожидание преимущества после расходов";return
+            self.message="WebSocket: ожидание направленного сигнала" if self.profile in active140.EXPERIMENTAL else "WebSocket: прогрев / ожидание преимущества после расходов";return
         # A single signed writer and one intent per risk cycle. Several positions
         # may coexist. No parallel reservation race or mandatory trade quota.
         # Try another candidate only after a pre-intent refusal. A persisted
@@ -271,14 +279,23 @@ class Engine(base.Engine):
         stamp=base.now()
         status=self.hub.status()
         base.require(all(status["streams"][k]["connected"] and stamp-status["streams"][k]["last"]<=15000 for k in ("broad","depth","market")),"WebSocket отключился")
-        fresh=intelligence130.evaluate(self.hub.view(stamp).get(sym),self.profile,stamp,fee,base.SLIP,funding).decision
+        evaluation=active140.evaluate(self.hub.view(stamp).get(sym),self.profile,stamp,fee,base.SLIP,funding)
+        fresh=evaluation.decision
+        self._fresh_features={"regime":evaluation.regime,"details":list(evaluation.details)}
         base.require(fresh.side==d.side and fresh.strategy==d.strategy,"Сигнал изменился до отправки")
         return fresh
 
+    def build_plan(self,*args):
+        return base.make_plan(*args,experimental=self.profile in active140.EXPERIMENTAL)
+
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
-        t["engine_version"]="1.3.1"
+        t["engine_version"]="1.4.0"
         t["signal_checked_ms"]=base.now()
+        t["features"]=self._fresh_features
+        self._fresh_features={}
+        if self.profile in active140.EXPERIMENTAL:
+            t["signal_score"]=round(d.score*100,1)
         if self.profile!="adaptive" or d.strategy=="scalping":
             t["expires"]=min(t["expires"],t["opened"]+PROFILES[self.profile]["hold"]*1000)
 
@@ -338,7 +355,7 @@ class Engine(base.Engine):
             with closing(connect()) as db:
                 schema(db)
                 shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
-            result.update(version="1.3.1",versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            result.update(version="1.4.0",versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
@@ -352,6 +369,7 @@ class Engine(base.Engine):
         if result["mode"] in ("paused","off") and not result["active"]:
             result["message"]="Пауза входов" if result["mode"]=="paused" else "Автоторговля не запущена"
         result["resources"]=dict(cpu_pct=self.cpu_pct,peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024)
+        result["analysis"]=dict(self.analysis_stats)
         result["shadow_pending"]=len(self.shadow.pending)
         return result
 
@@ -365,9 +383,28 @@ class Engine(base.Engine):
         prev_t,prev_c=self._cpu_sample
         self.cpu_pct=round(100*(c-prev_c)/max(.001,t-prev_t),1)
         self._cpu_sample=(t,c)
+        if t-self._focus_at>=180:
+            self._focus_at=t
+            self.hub.set_focus_limit(self.hub.focus_limit+(8 if self.cpu_pct<35 else -8 if self.cpu_pct>70 else 0))
         self._cache_at=0
 
+    def analysis_loop(self,stop):
+        while not stop.is_set() and not self.shutting_down.is_set():
+            start=time.monotonic()
+            try:
+                stamp=base.now();profile=self.profile;rows=self.hub.view(stamp)
+                evaluated=[(sym,active140.evaluate(r,profile,stamp,base.FEE_FLOOR,base.SLIP).decision) for sym,r in rows.items()]
+                ranked=sorted(((sym,d) for sym,d in evaluated if d.side!="HOLD"),key=lambda x:x[1].score,reverse=True)
+                self.analysis_cycles+=1
+                self.analysis_stats=dict(at=stamp,profile=profile,cycles=self.analysis_cycles,observed=len(rows),candidates=len(ranked),reasons=dict(Counter(d.reason for _,d in evaluated)),top=[dict(symbol=s,side=d.side,score=round(d.score*100,1) if profile in active140.EXPERIMENTAL else None,net=d.gross_move-d.stressed_cost) for s,d in ranked[:8]],duration_ms=round((time.monotonic()-start)*1000))
+            except Exception:
+                base.log.warning("Optional analysis cycle failed")
+            stop.wait(max(.01,1-(time.monotonic()-start)))
+
     def monitor(self,stop):
+        analysis_stop=threading.Event()
+        worker=threading.Thread(target=self.analysis_loop,args=(analysis_stop,),daemon=True,name="demo140-analysis")
+        worker.start()
         try:
             while not stop.wait(PROFILES[self.profile]["interval"]):
                 self.tick()
@@ -379,7 +416,8 @@ class Engine(base.Engine):
                         try:self.check_connection()
                         except Exception:
                             base.log.warning("Optional Demo connection check failed")
-        finally:self.feeds.close()
+        finally:
+            analysis_stop.set();worker.join(timeout=2);self.feeds.close()
 
 
 engine=Engine()
@@ -415,6 +453,7 @@ def profile(profile:str,request:Request):
         raise HTTPException(403,"Требуется подтверждение Demo")
     return engine.select_profile(profile)
 
+@page.get("/demo140",include_in_schema=False)
 @page.get("/demo131",include_in_schema=False)
 @page.get("/demo130",include_in_schema=False)
 @page.get("/demo120",include_in_schema=False)
