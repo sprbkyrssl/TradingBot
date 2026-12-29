@@ -305,7 +305,7 @@ class Engine(base.Engine):
         if len(journal)==1500:journal=base.trades(False)
         self.performance=intelligence160.outcomes(journal)
         block=admission(journal,self.profile,stamp,s.get("session_started"))
-        daily=risk180.budget(journal,stamp)
+        daily=risk180.budget(journal,stamp,risk180.get_limit())
         existing={t["symbol"] for t in active}
         direction_used={i:sum((D(t["reserved"]) for t in active if t["direction"]==i),D(0)) for i in (-1,1)}
         recent={t["symbol"] for t in journal if stamp-t.get("closed",t.get("updated",t["opened"]))<PROFILES[self.profile]["cooldown"]*1000}
@@ -427,7 +427,7 @@ class Engine(base.Engine):
 
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
-        t["engine_version"]="1.8.0"
+        t["engine_version"]="1.8.1"
         t["signal_checked_ms"]=base.now()
         t["features"]=self._fresh_features
         self._fresh_features={}
@@ -573,7 +573,7 @@ class Engine(base.Engine):
                 events=telemetry160.recent(db)
                 followups=[dict(horizon=h,scheduled=total,observed=n,available=a,average=mean) for h,total,n,a,mean in db.execute("SELECT horizon,COUNT(*),COUNT(observed),COUNT(move),AVG(CAST(move AS REAL)) FROM demo150_followup GROUP BY horizon")]
                 shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
-            result.update(version="1.8.0",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            result.update(version="1.8.1",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
@@ -712,6 +712,23 @@ def profile(profile:str,request:Request):
         raise HTTPException(403,"Требуется подтверждение Demo")
     return engine.select_profile(profile)
 
+@router.post("/daily-limit/{amount}")
+def daily_limit(amount:int,request:Request):
+    if request.headers.get("X-BQA-Execution")!="demo-only":
+        raise HTTPException(403,"Требуется подтверждение Demo")
+    try:
+        risk180.validate_limit(amount)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from None
+    with base.old.engine.lock,engine.lock,base.process_lock():
+        s=base.state()
+        base.require((not s or s.get("mode") in ("paused","off")) and not base.trades(),
+                     "Нажмите «Пауза» и завершите сверку позиций")
+        risk180.set_limit(amount)
+        engine._cache_at=0
+    return {"limit":amount}
+
+@page.get("/demo181",include_in_schema=False)
 @page.get("/demo180",include_in_schema=False)
 @page.get("/demo170",include_in_schema=False)
 @page.get("/demo161",include_in_schema=False)

@@ -12,9 +12,9 @@ T=1800000000000
 class Risk(unittest.TestCase):
     def test_daily(self):
         a=[dict(closed=T,net=str(v)) for v in [-2.2,-6.49,-1.03,20]]
-        self.assertTrue(risk.budget(a,T)["blocked"])
-        self.assertFalse(risk.budget(a,T+risk.DAY)["blocked"])
-        self.assertTrue(risk.budget([dict(state="protected",risk=1),dict(closed=T,net="-9")],T)["blocked"])
+        self.assertTrue(risk.budget(a,T,10)["blocked"])
+        self.assertFalse(risk.budget(a,T+risk.DAY,10)["blocked"])
+        self.assertTrue(risk.budget([dict(state="protected",risk=1),dict(closed=T,net="-9")],T,10)["blocked"])
     def test_pair(self):
         losing=dict(symbol="HOME",net="-7.8",closed=T)
         self.assertTrue(risk.lock("HOME",1,{},[],[losing],T+1))
@@ -60,7 +60,7 @@ class Protection(unittest.TestCase):
     wire=old.Recovery.wire
     def setup_plan(self):
         t=self.t
-        t.update(engine_version="1.8.0",qty=".6",leverage=5,margin="12",risk="1")
+        t.update(engine_version="1.8.1",qty=".6",leverage=5,margin="12",risk="1")
         self.post.update(executedQty=".6")
     def test_observe(self):
         self.setup_plan()

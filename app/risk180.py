@@ -3,9 +3,33 @@ from decimal import Decimal as D
 from collections import Counter
 from statistics import correlation
 
-DAY=86400000
+from contextlib import closing
+from .history import connect
 
-def budget(rows,stamp):
+DAY=86400000
+MAX_DAILY=300
+
+def validate_limit(value):
+    if type(value) is not int or not 1 <= value <= MAX_DAILY:
+        raise ValueError("Укажите целое число от 1 до 300 USDT")
+    return value
+
+def get_limit():
+    with closing(connect()) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='demo181_limit'").fetchone():
+            return MAX_DAILY
+        row=db.execute("SELECT amount FROM demo181_limit WHERE id=1").fetchone()
+        return validate_limit(row[0] if row else None)
+
+def set_limit(value):
+    validate_limit(value)
+    with closing(connect()) as db,db:
+        db.execute("CREATE TABLE IF NOT EXISTS demo181_limit(id INTEGER PRIMARY KEY CHECK(id=1), amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 300))")
+        db.execute("INSERT OR REPLACE INTO demo181_limit VALUES(1,?)",(value,))
+
+
+def budget(rows,stamp,limit=MAX_DAILY):
+    validate_limit(limit)
     losses=D(0)
     reserved=D(0)
     for t in rows:
@@ -14,7 +38,7 @@ def budget(rows,stamp):
                 losses+=max(D(0),-D(t['net']))
         elif t.get('state')!='done':
             reserved+=max(D(1),D(t.get('risk',1)))
-    return dict(loss=float(losses),reserved=float(reserved),blocked=losses+reserved+1>10)
+    return dict(loss=float(losses),reserved=float(reserved),limit=limit,remaining=float(max(D(0),limit-losses-reserved)),blocked=losses+reserved+1>limit)
 
 def returns(row):
     p={int(t):(b+a)/2 for t,b,a in row.get('samples',())}
@@ -45,7 +69,7 @@ def mark(t,row,now):
     if ref<=0 or gap<=ref*D(".0005"):return "trigger_too_close"
 
 def summary(ledger,start,now):
-    done=[t for t in ledger if t.get("net") is not None and t.get("engine_version")=="1.8.0"]
+    done=[t for t in ledger if t.get("net") is not None and t.get("engine_version")=="1.8.1"]
     session=[t for t in done if t["opened"]>=start]
     v=D(1000);curve=[float(v)]
     for t in sorted(done,key=lambda x:x["closed"]):
@@ -59,6 +83,6 @@ def summary(ledger,start,now):
              forecast=t.get("economics",{}).get("edge"),actual=float(D(t["net"])/(q*e)),
              over=max(0.,float(-D(t["net"])-1)),slip=float(slippage) if slippage is not None else None,
              delay=t.get("guard_delay"),error=t.get("guard_error")))
-    return dict(day=budget(ledger,now),count=len(session),wins=sum(D(t["net"])>0 for t in session),
+    return dict(day=budget(ledger,now,get_limit()),count=len(session),wins=sum(D(t["net"])>0 for t in session),
         net=sum(float(t["net"]) for t in session),fees=sum(float(t["fees"]) for t in session),
         curve=curve[-500:],cards=cards)
