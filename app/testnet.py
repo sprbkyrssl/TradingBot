@@ -117,6 +117,14 @@ def request_time():
 
 # Conservative backpressure on accelerated scans. Protection and reconciliation
 # remain independent. Only trust integer counters from our fixed Demo endpoint.
+from collections import deque,Counter
+from threading import Lock
+_calls182=deque(maxlen=4096)
+_route_lock=Lock()
+def route_summary():
+    cutoff=time.monotonic()-60
+    with _route_lock:
+        return dict(Counter(path for stamp,path in _calls182 if stamp>=cutoff))
 usage={}
 _fast_after=0.
 _entries_after=0.
@@ -140,6 +148,7 @@ def _send(method, route, pair, params=None, *, expect_list=False):
     wire=query+'&signature='+signature
     # Keep signed URLs away from normal httpx INFO logging. No proxy or redirects.
     try:
+        with _route_lock:_calls182.append((time.monotonic(),method+" "+route.split("?")[0]))
         with transport() as conn:
             conn.request(method,route if method=='POST' else route+'?'+wire,
                          body=wire if method=='POST' else None,

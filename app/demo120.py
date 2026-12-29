@@ -238,7 +238,7 @@ class Engine(base.Engine):
     def trace(self,symbol,stage,reason,elapsed=0):
         self.pipeline[stage]+=1
         try:telemetry160.event(base.now(),symbol,stage,reason,elapsed)
-        except Exception:self.record_errors+=1
+        except Exception as exc:self.record_errors+=1;self.last_record_error=type(exc).__name__
 
     def entry_market(self,sym):
         stamp=base.now()
@@ -409,7 +409,24 @@ class Engine(base.Engine):
         evaluation=intelligence160.evaluate(self.hub.view(stamp).get(sym),self.profile,stamp,fee,base.SLIP,funding,stats=self.performance,preferred=d.strategy)
         fresh=evaluation.decision
         self._fresh_features={"regime":evaluation.regime,"details":list(evaluation.details)}
-        base.require(fresh.side==d.side and fresh.strategy==d.strategy,"recheck:"+d.strategy+"/"+d.side+" → "+fresh.reason+"/"+fresh.side+"/"+fresh.strategy)
+        switch=self.profile=="active" and d.side in ("LONG","SHORT") and fresh.side==d.side and fresh.strategy!=d.strategy
+        if switch:
+            row=self.hub.view(stamp).get(sym)
+            base.require(row and fresh.reason=="experimental_signal","switch_unconfirmed")
+            reason,_=observe180.features(row,fresh)
+            base.require(reason=="pass",reason)
+            gate=edge170.assess(row,fresh,self.performance)
+            base.require(gate["reason"]=="pass",gate["reason"])
+            state=base.state() or {}
+            recent=sorted((t for t in base.trades(False) if t.get("engine_version")==position150.VERSION and
+                t.get("session_started")==state.get("session_started") and t.get("net") is not None and
+                t.get("strategy")==fresh.strategy and 0<=stamp-t.get("closed",0)<1800000),
+                key=lambda t:t["closed"],reverse=True)
+            base.require(not (len(recent)>=MAX_STREAK and stamp-recent[0]["closed"]<300000 and
+                all(D(t["net"])<0 for t in recent[:MAX_STREAK])),"strategy_loss_streak_cooldown")
+            self._fresh_features["previous_strategy"]=d.strategy
+            self.trace(sym,"switch",d.strategy+" → "+fresh.strategy+" "+fresh.side)
+        base.require(fresh.side==d.side and (fresh.strategy==d.strategy or switch),"recheck:"+d.strategy+"/"+d.side+" → "+fresh.reason+"/"+fresh.side+"/"+fresh.strategy)
         return fresh
 
     def build_plan(self,*args):
@@ -427,7 +444,7 @@ class Engine(base.Engine):
 
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
-        t["engine_version"]="1.8.1"
+        t["engine_version"]="1.8.2"
         t["signal_checked_ms"]=base.now()
         t["features"]=self._fresh_features
         self._fresh_features={}
@@ -571,9 +588,10 @@ class Engine(base.Engine):
             with closing(connect()) as db:
                 schema(db)
                 events=telemetry160.recent(db)
+                attempts=telemetry160.attempts(db)
                 followups=[dict(horizon=h,scheduled=total,observed=n,available=a,average=mean) for h,total,n,a,mean in db.execute("SELECT horizon,COUNT(*),COUNT(observed),COUNT(move),AVG(CAST(move AS REAL)) FROM demo150_followup GROUP BY horizon")]
                 shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
-            result.update(version="1.8.1",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            result.update(version="1.8.2",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,attempts182=attempts,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
@@ -584,6 +602,7 @@ class Engine(base.Engine):
             result["execution161"]=[{k:t.get(k) for k in ("symbol","state","submitted_ms","response_ms","entry_ack_ms","stop_ack_ms","target_ack_ms","verified_ms","execution_fault","recovery_reason","exit_reason","entry_type","economics","not_found_checks","lookup_error","tp_anomaly")} for t in current[:12]]
             result["loss161"]=dict(Counter("technical" if t.get("execution_fault") else "other" for t in current if D(t.get("net") or 0)<0))
             result["trial"]=risk180.summary(ledger,self.boot180,stamp)
+            result["last182"]=max((t.get("closed") or 0 for t in settled),default=0)
             self._status_cache=dict(result);self._cache_at=stamp
         result["streams"]=self.hub.status()
         result["models180"]={k:{a:m.get(a) for a in ("status","n","train","test","selected","net","brier","baseline","last")} for k,m in self.learned.items()}
@@ -591,6 +610,12 @@ class Engine(base.Engine):
         result["model_veto"]=self.use180
         result["observations180"]=self.research.report
         result["research_errors"]=self.research.errors
+        result["recordError182"]=getattr(self,"last_record_error","")
+        result["routes182"]=demo.route_summary()
+        result["missed182"]=self.research.dropped
+        result["groups182"]=self.research.groups
+        result["coverage182"]=self.research.coverage
+
         result["usage180"]=dict(demo.usage,backoff=max(0,round(demo._entries_after-time.monotonic(),1)))
         result["edge_shadow"]=self.edge_shadow.report
         result["request_ms"]=base.request_ms.copy()
@@ -631,10 +656,12 @@ class Engine(base.Engine):
                 evaluated=[(sym,intelligence160.evaluate(r,profile,stamp,base.FEE_FLOOR,base.SLIP,stats=self.performance).decision) for sym,r in rows.items()]
                 ranked=sorted(((sym,d) for sym,d in evaluated if d.side!="HOLD"),key=lambda x:x[1].score,reverse=True)
                 if profile=="active":
-                    try:self.research.step(stamp,rows,ranked,self.performance)
+                    try:
+                        with self.hub.lock:broad=dict(self.hub.books)
+                        self.research.step(stamp,rows,ranked,self.performance,broad)
                     except Exception:self.research.errors+=1
                     self.edge_shadow.step(stamp,rows,ranked)
-                    ranked=[(k,d) for k,d in ranked if edge170.assess(rows[k],d,self.performance)["reason"]=="pass"]
+                    ranked=[(k,d) for k,d in ranked if observe180.features(rows[k],d)[0]=="pass" and edge170.assess(rows[k],d,self.performance)["reason"]=="pass"]
                 self.observe_positions(rows,stamp)
                 if profile=="active" and ranked and not self.stop_entries.is_set() and time.monotonic()>=demo._fast_after:
                     if not self.observe_only and not self.stats.get("block180"):self.signal_ready.set()
@@ -643,7 +670,7 @@ class Engine(base.Engine):
                         telemetry160.record(stamp,rows)
                         self.last_record=stamp
                     self.observe_followups(rows,stamp)
-                except Exception:self.record_errors+=1
+                except Exception as exc:self.record_errors+=1;self.last_record_error=type(exc).__name__
                 self.analysis_cycles+=1
                 self.analysis_stats=dict(at=stamp,profile=profile,cycles=self.analysis_cycles,observed=len(rows),candidates=len(ranked),reasons=dict(Counter(d.reason for _,d in evaluated)),top=[dict(symbol=s,side=d.side,score=round(d.score*100,1) if profile in active140.EXPERIMENTAL else None,net=d.gross_move-d.stressed_cost) for s,d in ranked[:8]],duration_ms=round((time.monotonic()-start)*1000))
             except Exception:
@@ -658,8 +685,11 @@ class Engine(base.Engine):
             while not stop.is_set():
                 # Wake on fresh candidates; coalesce notifications during
                 # signed I/O. A quiet market still gets periodic reconciliation.
-                quiet=self.stats.get("block180") and not self.position_view
-                deadline=time.monotonic()+(10 if quiet else PROFILES[self.profile]["interval"])
+                quiet=False
+                if self.profile=="active" and not self.position_view and (self.stats.get("block180") or not self.analysis_stats.get("top")):
+                    try:quiet=not base.trades()
+                    except Exception:base.log.warning("Could not verify idle state")
+                deadline=time.monotonic()+(12 if quiet else PROFILES[self.profile]["interval"])
                 while time.monotonic()<deadline and not stop.is_set():
                     if self.signal_ready.wait(.2):break
                 if stop.is_set():break
@@ -728,6 +758,7 @@ def daily_limit(amount:int,request:Request):
         engine._cache_at=0
     return {"limit":amount}
 
+@page.get("/demo182",include_in_schema=False)
 @page.get("/demo181",include_in_schema=False)
 @page.get("/demo180",include_in_schema=False)
 @page.get("/demo170",include_in_schema=False)

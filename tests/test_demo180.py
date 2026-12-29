@@ -60,7 +60,7 @@ class Protection(unittest.TestCase):
     wire=old.Recovery.wire
     def setup_plan(self):
         t=self.t
-        t.update(engine_version="1.8.1",qty=".6",leverage=5,margin="12",risk="1")
+        t.update(engine_version="1.8.2",qty=".6",leverage=5,margin="12",risk="1")
         self.post.update(executedQty=".6")
     def test_observe(self):
         self.setup_plan()

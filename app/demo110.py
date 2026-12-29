@@ -288,6 +288,14 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
     require(lev>=5,"Liquidation buffer / leverage")
     price = ((ask*(1+SLIP) if direction==1 else bid*(1-SLIP))/tick).to_integral_value(
         ROUND_FLOOR if direction==1 else ROUND_CEILING)*tick
+    # Sacrifice limit aggressiveness before rejecting an infeasible stop.
+    # Never cross beyond the original limit or widen the stop fraction.
+    if trial:
+        safe_ref=ref*(1-direction*D(".0005"))
+        boundary=((safe_ref/tick).to_integral_value(ROUND_CEILING if direction==1 else ROUND_FLOOR)-direction)*tick
+        cap=(boundary/(1-direction*stop_move)/tick).to_integral_value(ROUND_FLOOR if direction==1 else ROUND_CEILING)*tick
+        price=min(price,cap) if direction==1 else max(price,cap)
+        require(direction*(price-(ask if direction==1 else bid))>=0,"stop_tick_outside_risk")
     stop = (price*(1-direction*stop_move)/tick).to_integral_value(
         ROUND_CEILING if direction==1 else ROUND_FLOOR)*tick
     target = (price*(1+direction*target_move)/tick).to_integral_value(
@@ -442,7 +450,7 @@ class Engine:
     def protect(self,pair,t):
         for suffix,kind in (("stop","STOP_MARKET"),("target","TAKE_PROFIT_MARKET")):
             self.entry_stage="protect_"+suffix
-            if t.get("engine_version") in ("1.8.0","1.8.1"):
+            if t.get("engine_version") in ("1.8.0","1.8.1","1.8.2"):
                 from .risk180 import mark
                 row=self.hub.view().get(t["symbol"])
                 issue=mark(t,row,now())
@@ -458,7 +466,7 @@ class Engine:
             require(result.get("clientAlgoId")==cid and result.get("algoStatus")=="NEW","Защита не подтверждена")
             t[suffix+"_ack_ms"]=now()
             save(t,"protecting","ACK "+suffix)
-        if t.get("engine_version") in ("1.6.1","1.7.0","1.8.0","1.8.1"):
+        if t.get("engine_version") in ("1.6.1","1.7.0","1.8.0","1.8.1","1.8.2"):
             self.entry_stage="verify_guards"
             guards=signed(pair,"GET",ALGOS,symbol=t["symbol"])
             require(fill161.verified(t,guards),"SL/TP verification failed")
@@ -504,7 +512,7 @@ class Engine:
             raise
 
     def enter(self,pair,t):
-        if t.get("engine_version") in ("1.8.0","1.8.1"):
+        if t.get("engine_version") in ("1.8.0","1.8.1","1.8.2"):
             require(not getattr(self,"observe_only",False),"observation_only")
             require(5<=t["leverage"]<=10 and MIN_MARGIN<=num(t["margin"])<=25 and num(t["risk"])<=1,"trial_limits")
             from . import risk180
@@ -521,13 +529,13 @@ class Engine:
             t["response_ms"]=now()
             decoded=fill161.decode(t,r)
         except (fill161.Incomplete,HTTPException,TimeoutError) as exc:
-            if isinstance(exc,HTTPException) and t.get("engine_version") in ("1.7.0","1.8.0","1.8.1"):
+            if isinstance(exc,HTTPException) and t.get("engine_version") in ("1.7.0","1.8.0","1.8.1","1.8.2"):
                 for code in (-1111,-4164,-5022):
                     if f"(Binance code {code})" in str(exc.detail):
                         t["reject_code"]=code
                         save(t,"done",f"Отказ Binance Demo {code}")
                         return
-            if isinstance(exc,HTTPException) and (exc.status_code!=502 or t.get("engine_version") not in ("1.6.1","1.7.0","1.8.0","1.8.1")):
+            if isinstance(exc,HTTPException) and (exc.status_code!=502 or t.get("engine_version") not in ("1.6.1","1.7.0","1.8.0","1.8.1","1.8.2")):
                 self.entry_fault(t,"entry_http_"+str(exc.status_code))
                 raise
             if isinstance(exc,HTTPException):
@@ -564,7 +572,7 @@ class Engine:
                     and t["direction"]*(entry-num(t["stop"]))>0 and t["direction"]*(num(t["target"])-entry)>0,
                     "FOK вне расчётных границ")
             require(filled*(abs(entry-num(t["stop"]))+entry*num(t["cost"]))<=TRADE_RISK,"Execution risk cap")
-            if t.get("engine_version") in ("1.8.0","1.8.1"):
+            if t.get("engine_version") in ("1.8.0","1.8.1","1.8.2"):
                 require(filled*entry/t["leverage"]<=25 and filled*(abs(entry-num(t["stop"]))+entry*num(t["cost"]))<=1,"trial_risk")
             self.entry_stage="protection"
             self.protect(pair,t)
@@ -635,7 +643,7 @@ class Engine:
         if t["exit_reason"]=="exchange_take_profit" and net<=0:
             t["tp_anomaly"]="fees_or_funding" if gross>0 else "nonpositive_execution"
             if t.get("exit_price"):t["target_gap"]=fmt(t["direction"]*(num(t["exit_price"])-num(t["target"])))
-            if t.get("engine_version") in ("1.7.0","1.8.0","1.8.1"):self.entry_fault(t,"tp_"+t["tp_anomaly"])
+            if t.get("engine_version") in ("1.7.0","1.8.0","1.8.1","1.8.2"):self.entry_fault(t,"tp_"+t["tp_anomaly"])
         save(t,"done","Закрыто и сверено с Binance")
 
     def reconcile(self,pair,t,p,orders,flatten):
@@ -799,14 +807,14 @@ class Engine:
         require(now()-latest["at"]<=15000,"Снимок счёта устарел")
         t["session_started"]=s.get("session_started",s.get("started",0))
         self.finalize_plan(t,d)
-        if t.get("engine_version") in ("1.7.0","1.8.0","1.8.1") and t.get("profile")=="active":
+        if t.get("engine_version") in ("1.7.0","1.8.0","1.8.1","1.8.2") and t.get("profile")=="active":
             from .edge170 import plan
             self.entry_stage="economics"
             row=self.hub.view().get(sym)
             require(row and row.get("book") and row["book"].wire()==q,"quote_changed")
             plan(t,row,d,self.performance)
         require(time.monotonic()>=demo._entries_after,"api_usage_backoff")
-        if t.get("engine_version") in ("1.8.0","1.8.1"):
+        if t.get("engine_version") in ("1.8.0","1.8.1","1.8.2"):
             from . import risk180,observe180
             rows=self.hub.view()
             row=rows.get(sym)

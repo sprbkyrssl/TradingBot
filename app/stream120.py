@@ -107,7 +107,10 @@ class Hub:
                 move=sum(abs(y/x-1) for x,y in zip(recent,recent[1:]))+len(recent)*.00001
                 liquidity=min(b.bid*b.bid_qty,b.ask*b.ask_qty)
                 if liquidity>=100:
-                    rank.append((move*sqrt(min(liquidity,100000)/100),liquidity,s))
+                    # Prefer a continuing, recently traded market over a thin burst.
+                    flow=self.flow.get(s,())
+                    bonus=1.25 if flow and 0<=stamp-flow[-1][0]*1000<10000 else 1
+                    rank.append((bonus*move*sqrt(min(liquidity,100000)/100),liquidity,s))
             top=[x[2] for x in sorted(rank,reverse=True) if x[2] not in active]
             # Keep up to 18 liquid existing symbols; rotate at most six slots.
             stable=[s for s in top if s in self.focus][:max(0,self.focus_limit*3//4-len(active))]

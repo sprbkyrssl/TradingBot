@@ -4,7 +4,8 @@ from collections import deque,defaultdict
 from contextlib import closing
 from .history import connect
 
-H=(5,15,30,60,180,300)
+import heapq,itertools
+H=(5,15,30,60,180,300,600,900,1800,3600,14400)
 def features(r,d):
     sign=1 if d.side=="LONG" else -1
     prices=[(a+b)/2 for _,a,b in r['samples'][-31:]]
@@ -39,37 +40,52 @@ def schema(db):
 
 class Observer:
     def __init__(self):
-        self.queue=deque()
+        self.queue=[]
+        self.serial=itertools.count()
+        self.groups=[]
+        self.coverage=[]
+        self.dropped=0
         self.next={}
         self.errors=0
         self.report=[]
         self.last=0
-    def step(self,now,rows,ideas,stats):
+    def step(self,now,rows,ideas,stats,broad=None):
         from .edge170 import assess
         batch=[]
-        for _ in range(len(self.queue)):
-            item=self.queue.popleft()
+        retry=[]
+        while self.queue and self.queue[0][0]<=now:
+            due,seq,item=heapq.heappop(self.queue)
             start,sym,side,name,h,gate,x,mid,cost=item
             lag=now-start-h*1000
-            if lag>2000:continue
+            if lag>2000:
+                self.dropped+=1;continue
             book=rows.get(sym,{}).get('book')
+            if h>300 and broad and (not book or book.stamp<due):book=broad.get(sym)
             if lag<0 or not book or not start+h*1000<=book.stamp<=now:
-                self.queue.append(item);continue
+                retry.append((due,seq,item));continue
             move=side*(book.mid/mid-1)
             batch.append((*item[:7],move-cost,-move-cost))
+        for entry in retry:heapq.heappush(self.queue,entry)
         for sym,d in ideas:
             if now<self.next.get(sym,0):continue
             r=rows[sym];book=r['book']
             if not book or not 0<=now-book.stamp<=1500:continue
             gate,x=features(r,d)
             if gate=="pass":gate=assess(r,d,stats)["reason"]
-            for h in H:self.queue.append((now,sym,1 if d.side=="LONG" else -1,d.strategy,h,gate,json.dumps(x),book.mid,d.stressed_cost))
+            vector=json.dumps(x)
+            for h in H:
+                if len(self.queue)>=60000:
+                    self.dropped+=1;continue
+                item=(now,sym,1 if d.side=="LONG" else -1,d.strategy,h,gate,vector,book.mid,d.stressed_cost)
+                heapq.heappush(self.queue,(now+h*1000,next(self.serial),item))
             self.next[sym]=now+30000
         if not batch and now-self.last<60000:return
         with closing(connect()) as db,db:
             schema(db)
             db.executemany("INSERT OR IGNORE INTO research180 VALUES(?,?,?,?,?,?,?,?,?)",batch)
             if now-self.last>=60000:
-                db.execute("DELETE FROM research180 WHERE stamp<(SELECT stamp FROM research180 ORDER BY stamp DESC LIMIT 1 OFFSET 150000)")
+                db.execute("DELETE FROM research180 WHERE stamp<(SELECT stamp FROM research180 ORDER BY stamp DESC LIMIT 1 OFFSET 300000)")
                 self.report=list(db.execute("SELECT horizon,side,count(*),avg(net),avg(reverse),avg(net>0) FROM research180 GROUP BY horizon,side"))
+                self.groups=list(db.execute("SELECT horizon,gate='pass',count(*),avg(net),avg(net>0) FROM research180 GROUP BY horizon,gate='pass' ORDER BY horizon"))
+                self.coverage=list(db.execute("SELECT side,count(*),max(stamp)-min(stamp) FROM research180 WHERE horizon=60 GROUP BY side"))
                 self.last=now

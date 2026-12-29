@@ -69,7 +69,7 @@ def mark(t,row,now):
     if ref<=0 or gap<=ref*D(".0005"):return "trigger_too_close"
 
 def summary(ledger,start,now):
-    done=[t for t in ledger if t.get("net") is not None and t.get("engine_version")=="1.8.1"]
+    done=[t for t in ledger if t.get("net") is not None and t.get("engine_version")=="1.8.2"]
     session=[t for t in done if t["opened"]>=start]
     v=D(1000);curve=[float(v)]
     for t in sorted(done,key=lambda x:x["closed"]):

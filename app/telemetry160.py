@@ -39,3 +39,7 @@ def recent(db):
     schema(db)
     return [dict(at=a,symbol=s,stage=k,reason=r,elapsed=ms) for a,s,k,r,ms in
             db.execute("SELECT stamp,symbol,stage,reason,elapsed FROM demo160_events ORDER BY id DESC LIMIT 30")]
+
+def attempts(db):
+    return [dict(at=a,symbol=s,stage=k,reason=r,elapsed=ms) for a,s,k,r,ms in
+            db.execute("SELECT stamp,symbol,stage,reason,elapsed FROM demo160_events WHERE symbol!='*' ORDER BY id DESC LIMIT 100")]
