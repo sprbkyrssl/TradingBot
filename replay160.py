@@ -28,7 +28,7 @@ def audit(db):
             verified=sum(bool(t.get("verified_ms")) for t in ts),
             recovered=dict(Counter(t["recovery_reason"] for t in ts if t.get("recovery_reason"))),
             faults=dict(Counter(t["execution_fault"] for t in ts if t.get("execution_fault"))),
-            losses_by_fault=dict(Counter("technical" if t.get("execution_fault") else "unclassified" if version not in ("1.6.1","1.7.0") else "other" for t in settled if D(t["net"])<0)),
+            losses_by_fault=dict(Counter("technical" if t.get("execution_fault") else "unclassified" if version not in ("1.6.1","1.7.0","1.8.0") else "other" for t in settled if D(t["net"])<0)),
             pending=[{k:t.get(k) for k in ("symbol","state","submission_code","lookup_error","execution_fault","not_found_checks")} for t in ts if t.get("state")!="done"],
             pre_fee=str(sum((D(t["net"])+D(t["fees"]) for t in settled if "fees" in t),D(0))),
             tp_review=[{k:t.get(k) for k in ("symbol","entry","target","exit_price","gross_pnl","fees","net","tp_anomaly","target_gap")} for t in settled if t.get("exit_reason")=="exchange_take_profit" and D(t["net"])<=0],
@@ -37,6 +37,8 @@ def audit(db):
     if "demo160_events" in tables:
         result["recent_attempts"]=[dict(stage=k,reason=r,n=n,mean_ms=round(m)) for k,r,n,m in db.execute(
             "SELECT stage,reason,count(*),avg(elapsed) FROM demo160_events GROUP BY stage,reason ORDER BY count(*) DESC LIMIT 30")]
+    if "research180" in tables:
+        result["virtual180"]=[dict(symbol=sym,strategy=name,side=side,horizon=h,gate=g,n=n,average=v,opposite=r,coverage=p) for sym,name,side,h,g,n,v,r,p in db.execute("SELECT symbol,strategy,side,horizon,gate,count(*),avg(net),avg(reverse),avg(net>0) FROM research180 GROUP BY 1,2,3,4,5 ORDER BY count(*) DESC LIMIT 50")]
     return result
 
 def tape(db,minutes=False):

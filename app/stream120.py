@@ -62,6 +62,7 @@ class Hub:
         self.fast={}
         self.history=defaultdict(lambda:deque(maxlen=925))
         self.fast_history=defaultdict(lambda:deque(maxlen=305))
+        self.pressure=defaultdict(lambda:deque(maxlen=25))
         self.depth={}
         self.depth_books={}
         self.depth_history=defaultdict(lambda:deque(maxlen=305))
@@ -135,7 +136,7 @@ class Hub:
             if route=="broad":
                 self.books.clear();self.history.clear()
             elif route=="depth":
-                self.fast.clear();self.fast_history.clear();self.depth.clear();self.depth_books.clear();self.depth_history.clear()
+                self.pressure.clear();self.fast.clear();self.fast_history.clear();self.depth.clear();self.depth_books.clear();self.depth_history.clear()
             else:
                 self.flow.clear();self.flow_ids.clear();self.marks.clear()
 
@@ -188,6 +189,7 @@ class Hub:
                         if len(bids)<5 or len(asks)<5 or max(x for x,_ in bids)>=min(x for x,_ in asks):raise ValueError("depth")
                         b=sum(x*y for x,y in bids);a=sum(x*y for x,y in asks)
                         self.depth[s]=(ts,(b-a)/(b+a),seq)
+                        self.pressure[s].append((ts,(b-a)/(b+a)))
                         bid,bq=max(bids);ask,aq=min(asks)
                         quote=Book(s,ts,bid,ask,bq,aq,seq)
                         self.depth_books[s]=quote;self.append_sample(self.depth_history[s],quote)
@@ -222,6 +224,7 @@ class Hub:
         with self.lock:
             rows={}
             from .edge170 import contexts
+            eth=contexts(self.history.get("ETHUSDT",()),stamp)
             btc=contexts(self.history.get("BTCUSDT",()),stamp)
             trends={k:contexts(self.history.get(k,()),stamp) for k in self.focus}
             moves=[x["60"] for x in trends.values() if "60" in x]
@@ -232,6 +235,7 @@ class Hub:
                 alt=self.depth_books.get(s)
                 if alt and 0<=stamp-alt.stamp<=FRESH_MS and (not b or not 0<=stamp-b.stamp<=FRESH_MS or alt.stamp>b.stamp or (len(self.depth_history[s])>=5 and len(samples)<5)):
                     b=alt;samples=self.depth_history.get(s,())
+                press=[v for ts,v in self.pressure.get(s,()) if 0<=stamp-ts<=3000]
                 w=self.flow.get(s,())
                 volumes=[(buy,sell) for sec,buy,sell in w if 0<=stamp//1000-sec<=6]
                 buy=sum(x for x,_ in volumes);sell=sum(y for _,y in volumes)
@@ -239,7 +243,7 @@ class Hub:
                     depth=depth[1] if depth and 0<=stamp-depth[0]<=FRESH_MS else None,
                     flow=(buy-sell)/(buy+sell) if len(volumes)>=2 and buy+sell>=100 and w and stamp//1000-w[-1][0]<=3 else None,
                     mark=dict(mark) if mark and 0<=stamp-mark["time"]<=9000 else None,
-                    samples=list(samples),trend=trends[s],btc=btc,breadth=breadth,broad=list(self.history.get(s,()))[-72:])
+                    samples=list(samples),trend=trends[s],btc=btc,eth=eth,persistence=sum(press)/len(press) if press else 0.,breadth=breadth,broad=list(self.history.get(s,()))[-72:])
             return rows
 
     def status(self):
@@ -270,10 +274,17 @@ class Feeds:
         self.threads=[]
 
     def start(self):
-        if any(t.is_alive() for t in self.threads):return
-        self.stop.clear()
-        self.threads=[Thread(target=self.run,args=(r,),daemon=True,name="demo120-"+r) for r in ("broad","depth","market")]
-        for t in self.threads:t.start()
+        with self.hub.lock:
+            self.threads=[t for t in self.threads if t.is_alive()]
+            if self.stop.is_set() and self.threads:return
+            self.stop.clear()
+            live={t.name for t in self.threads}
+            for route in ("broad","depth","market"):
+                name="demo120-"+route
+                if name not in live:
+                    worker=Thread(target=self.run,args=(route,),daemon=True,name=name)
+                    worker.start()
+                    self.threads.append(worker)
 
     def close(self):
         self.stop.set()

@@ -117,6 +117,7 @@ def request_time():
 
 # Conservative backpressure on accelerated scans. Protection and reconciliation
 # remain independent. Only trust integer counters from our fixed Demo endpoint.
+usage={}
 _fast_after=0.
 _entries_after=0.
 
@@ -127,6 +128,7 @@ def observe_usage(response):
         count=int(response.getheader("X-MBX-ORDER-COUNT-1M") or 0)
     except (TypeError,ValueError,AttributeError):
         return
+    usage.update(weight=weight,orders=count,at=time.monotonic())
     if weight>=800 or count>=200:
         _fast_after=max(_fast_after,time.monotonic()+60)
         if weight>=1400 or count>=400:
