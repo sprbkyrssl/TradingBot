@@ -68,10 +68,18 @@ request_ms={}
 def signed(pair, method, path, **params):
     require(demo.HOST == HOST and (method, path) in ALLOWED, "Demo-only endpoint denied")
     demo.require_on()
-    if method=="DELETE" and path==ORDER:
+    opening_gtx=path==ORDER and method=="POST" and params.get("timeInForce")=="GTX" and "reduceOnly" not in params
+    cancel_gtx=path==ORDER and method=="DELETE" and not params.get("origClientOrderId","").endswith("mx")
+    if opening_gtx or cancel_gtx:
+        cid=params.get("newClientOrderId" if opening_gtx else "origClientOrderId")
+        own=next((x for x in trades() if x["id"]==cid and x["state"]=="pending" and x.get("entry_type")=="GTX"
+                  and x["symbol"]==params.get("symbol") and cid.startswith("bqa11")),None)
+        require(own and (not opening_gtx or (params.get("type")=="LIMIT" and params.get("side")==own["side"]
+            and params.get("quantity")==own["qty"] and params.get("price")==own["price"])),"Unowned passive entry")
+    if method=="DELETE" and path==ORDER and not cancel_gtx:
         require(set(params)=={"symbol","origClientOrderId"} and params["origClientOrderId"].startswith("bqa11") and params["origClientOrderId"].endswith("mx"),"Only owned maker cancellation")
     if method=="POST" and path==ORDER:
-        require(params.get("type")=="LIMIT" and params.get("timeInForce")=="FOK" or
+        require(opening_gtx or params.get("type")=="LIMIT" and params.get("timeInForce")=="FOK" or
                 params.get("type")=="LIMIT" and params.get("timeInForce")=="GTX" and params.get("reduceOnly")=="true" and params.get("newClientOrderId","").startswith("bqa11") and params.get("newClientOrderId","").endswith("mx") or
                 params.get("type")=="MARKET" and params.get("reduceOnly")=="true","Invalid Demo order type")
     if method=="POST" and path==ALGO:
@@ -436,7 +444,7 @@ class Engine:
             require(result.get("clientAlgoId")==cid and result.get("algoStatus")=="NEW","Защита не подтверждена")
             t[suffix+"_ack_ms"]=now()
             save(t,"protecting","ACK "+suffix)
-        if t.get("engine_version")=="1.6.1":
+        if t.get("engine_version") in ("1.6.1","1.7.0"):
             self.entry_stage="verify_guards"
             guards=signed(pair,"GET",ALGOS,symbol=t["symbol"])
             require(fill161.verified(t,guards),"SL/TP verification failed")
@@ -455,7 +463,10 @@ class Engine:
     def lookup_entry(self,pair,t):
         t["lookup_ms"]=now()
         try:
-            r=signed(pair,"GET",ORDER,symbol=t["symbol"],origClientOrderId=t["id"])
+            if t.get("entry_type")=="GTX":
+                from .entry170 import resolve
+                r=resolve(pair,t)
+            else:r=signed(pair,"GET",ORDER,symbol=t["symbol"],origClientOrderId=t["id"])
             try:return fill161.decode(t,r)
             except fill161.Incomplete as missing:
                 if str(missing)!="avgPrice":raise
@@ -471,22 +482,38 @@ class Engine:
         except fill161.Incomplete as exc:
             self.entry_fault(t,"lookup:"+str(exc))
             raise HTTPException(409,"Сверка входа: "+str(exc)) from None
-        except Exception:
+        except Exception as exc:
+            if "(Binance code -2013)" in str(getattr(exc,"detail","")):
+                t["lookup_error"]=-2013
+                t["not_found_checks"]=t.get("not_found_checks",0)+1
             self.entry_fault(t,"lookup_unresolved")
             raise
 
     def enter(self,pair,t):
         t["submitted_ms"]=now()
         save(t,"pending","Записано намерение входа",create=True)
+        if t.get("entry_type")=="GTX":
+            from .entry170 import submit
+            return submit(self,pair,t)
         try:
             r=signed(pair,"POST",ORDER,symbol=t["symbol"],side=t["side"],type="LIMIT",timeInForce="FOK",
                      price=t["price"],quantity=t["qty"],newClientOrderId=t["id"],newOrderRespType="RESULT")
             t["response_ms"]=now()
             decoded=fill161.decode(t,r)
         except (fill161.Incomplete,HTTPException,TimeoutError) as exc:
-            if isinstance(exc,HTTPException) and (exc.status_code!=502 or t.get("engine_version")!="1.6.1"):
+            if isinstance(exc,HTTPException) and t.get("engine_version")=="1.7.0":
+                for code in (-1111,-4164,-5022):
+                    if f"(Binance code {code})" in str(exc.detail):
+                        t["reject_code"]=code
+                        save(t,"done",f"Отказ Binance Demo {code}")
+                        return
+            if isinstance(exc,HTTPException) and (exc.status_code!=502 or t.get("engine_version") not in ("1.6.1","1.7.0")):
                 self.entry_fault(t,"entry_http_"+str(exc.status_code))
                 raise
+            if isinstance(exc,HTTPException):
+                import re
+                match=re.search(r"Binance code (-[0-9]+)",str(exc.detail))
+                t["submission_code"]=int(match[1]) if match else None
             t["recovery_reason"]=str(exc) if isinstance(exc,fill161.Incomplete) else "transport"
             save(t,"pending","Проверка по ID")
             decoded=self.lookup_entry(pair,t)
@@ -501,7 +528,7 @@ class Engine:
     def accept_fill(self,pair,t,decoded,emergency=None):
         filled,price,oid=decoded
         if not filled:
-            save(t,"done","FOK без исполнения")
+            save(t,"done",t.get("entry_type","FOK")+" без исполнения")
             return
         t.update(filled=fmt(filled),entry=fmt(price),entry_order=oid,entry_ack_ms=now())
         save(t,"filled","Вход подтверждён")
@@ -581,6 +608,10 @@ class Engine:
                 t["exit_reason"]="exchange_stop_loss" if matches[0][0]=="stop" else "exchange_take_profit"
                 t["exit_order"]=matches[0][1]
         t.setdefault("exit_reason","exchange_exit_unclassified")
+        if t["exit_reason"]=="exchange_take_profit" and net<=0:
+            t["tp_anomaly"]="fees_or_funding" if gross>0 else "nonpositive_execution"
+            if t.get("exit_price"):t["target_gap"]=fmt(t["direction"]*(num(t["exit_price"])-num(t["target"])))
+            if t.get("engine_version")=="1.7.0":self.entry_fault(t,"tp_"+t["tp_anomaly"])
         save(t,"done","Закрыто и сверено с Binance")
 
     def reconcile(self,pair,t,p,orders,flatten):
@@ -595,7 +626,7 @@ class Engine:
             filled,price,oid=decoded
             if not filled:
                 require(not amount,"Неожиданная позиция")
-                save(t,"done","FOK без исполнения")
+                save(t,"done",t.get("entry_type","FOK")+" без исполнения")
                 return
             if amount:
                 require(amount==t["direction"]*filled,"Размер восстановленной позиции изменён")
@@ -744,6 +775,12 @@ class Engine:
         require(now()-latest["at"]<=15000,"Снимок счёта устарел")
         t["session_started"]=s.get("session_started",s.get("started",0))
         self.finalize_plan(t,d)
+        if t.get("engine_version")=="1.7.0" and t.get("profile")=="active":
+            from .edge170 import plan
+            self.entry_stage="economics"
+            row=self.hub.view().get(sym)
+            require(row and row.get("book") and row["book"].wire()==q,"quote_changed")
+            plan(t,row,d,self.performance)
         require(time.monotonic()>=demo._entries_after,"api_usage_backoff")
         self.entry_stage="order_or_protection"
         self.enter(pair,t)
@@ -852,7 +889,7 @@ class Engine:
             s["mode"]="paused";put_state(s)
             self.message="Закрытие завершено; проверьте Binance Demo"
         elif s["mode"]=="running" and not self.stop_entries.is_set() and not s.get("halt") and room>=MIN_MARGIN and not any(t["state"]!="protected" for t in trades()) and all(t["state"]=="protected" for t in active) and not regular:
-            self.scan(pair,s,snap,active,room)
+            if not self.stop_entries.is_set():self.scan(pair,s,snap,active,room)
         else:
             self.message="Сверка позиций / входы отключены / недостаточно резерва"
 

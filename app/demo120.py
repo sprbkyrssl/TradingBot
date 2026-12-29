@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse
 
 from . import demo110 as base, testnet as demo, strategies50, stream120, intelligence130, connection131, active140, position150
 from .history import connect
-from . import intelligence160, maker160, telemetry160, fill161
+from . import intelligence160, maker160, telemetry160, fill161, edge170
 
 PROFILES={
     "adaptive":dict(interval=5,cooldown=60,max_attempts=6,margin=100,window=15,hold=120,net_goal=".20",edge=.0005),
@@ -152,6 +152,7 @@ class Engine(base.Engine):
         self._fresh_features={}
         self.position_signals={}
         self.signal_ready=threading.Event()
+        self.edge_shadow=edge170.Shadow()
         self.performance={}
         self.term_cache={}
         self.terms_lock=threading.RLock()
@@ -309,9 +310,11 @@ class Engine(base.Engine):
             if sym in existing or sym in recent:diagnostics["active_or_cooldown"]+=1;symbol_reasons[sym]="active_or_cooldown";continue
             if direction_used[1 if d.side=="LONG" else -1]>=base.WORK/2-base.MIN_MARGIN:
                 diagnostics["direction_concentration"]+=1;symbol_reasons[sym]="direction_concentration";continue
-            # Prefer expense-efficient movement without reintroducing a hard
-            # admission gate for experimental signals.
-            rank=d.score
+            if self.profile=="active":
+                gate=edge170.assess(r,d,self.performance)
+                if gate["reason"]!="pass":
+                    diagnostics[gate["reason"]]+=1;symbol_reasons[sym]=gate["reason"];continue
+            rank=d.score+(min(.15,gate["edge"]*10) if self.profile=="active" else 0)
             if self.profile in active140.EXPERIMENTAL:
                 rank+=self.performance.get((d.strategy,1 if d.side=="LONG" else -1),{}).get("adjust",0)/100
                 rank*=.8+.2*min(1,d.gross_move/max(d.stressed_cost,.000001))
@@ -364,10 +367,10 @@ class Engine(base.Engine):
             self.entry_stage="preflight"
             try:
                 intent=self.prepare_entry(pair,s,snap,active,min(room,D(PROFILES[self.profile]["margin"])),direction_used,sym,r["book"].wire(),r["mark"],d,abs(D(r["mark"]["lastFundingRate"])))
-                result="protected" if intent and intent.get("state")=="protected" else "fok_unfilled"
+                result="protected" if intent and intent.get("state")=="protected" else ("gtx_unfilled" if intent and intent.get("entry_type")=="GTX" else "fok_unfilled")
                 self.last_entry_ms=base.now()-begin
                 self.trace(sym,result,d.strategy+" "+d.side,self.last_entry_ms)
-                self.message="Позиция защищена" if result=="protected" else "FOK без исполнения"
+                self.message="Позиция защищена" if result=="protected" else result
                 return
             except HTTPException as exc:
                 self.trace(sym,self.entry_stage,exc.detail,base.now()-begin)
@@ -394,12 +397,17 @@ class Engine(base.Engine):
 
     def build_plan(self,*args):
         row=self.hub.view().get(args[0])
-        management={"profile":self.profile,"volatility":position150.volatility(row,base.now())}
+        vol=position150.volatility(row,base.now())
+        if vol and self.profile=="active" and row:
+            # Include broad market turbulence within the existing stop cap.
+            shock=max((abs(v) for v in row.get("trend",{}).values()),default=0.)
+            vol*=D(str(1+min(.35,shock*10)))
+        management={"profile":self.profile,"volatility":vol}
         return base.make_plan(*args,experimental=self.profile in active140.EXPERIMENTAL,management=management)
 
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
-        t["engine_version"]="1.6.1"
+        t["engine_version"]="1.7.0"
         t["signal_checked_ms"]=base.now()
         t["features"]=self._fresh_features
         self._fresh_features={}
@@ -545,7 +553,7 @@ class Engine(base.Engine):
                 events=telemetry160.recent(db)
                 followups=[dict(horizon=h,scheduled=total,observed=n,available=a,average=mean) for h,total,n,a,mean in db.execute("SELECT horizon,COUNT(*),COUNT(observed),COUNT(move),AVG(CAST(move AS REAL)) FROM demo150_followup GROUP BY horizon")]
                 shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
-            result.update(version="1.6.1",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            result.update(version="1.7.0",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
@@ -553,10 +561,11 @@ class Engine(base.Engine):
                 positions=self.position_view,cycle_ms=self.last_cycle_ms,profile_settings=PROFILES[get_profile()])
             current=[t for t in ledger if t.get("engine_version")==position150.VERSION]
             current.sort(key=lambda t:t.get("state")=="done")
-            result["execution161"]=[{k:t.get(k) for k in ("symbol","state","submitted_ms","response_ms","entry_ack_ms","stop_ack_ms","target_ack_ms","verified_ms","execution_fault","recovery_reason","exit_reason")} for t in current[:12]]
+            result["execution161"]=[{k:t.get(k) for k in ("symbol","state","submitted_ms","response_ms","entry_ack_ms","stop_ack_ms","target_ack_ms","verified_ms","execution_fault","recovery_reason","exit_reason","entry_type","economics","not_found_checks","lookup_error","tp_anomaly")} for t in current[:12]]
             result["loss161"]=dict(Counter("technical" if t.get("execution_fault") else "other" for t in current if D(t.get("net") or 0)<0))
             self._status_cache=dict(result);self._cache_at=stamp
         result["streams"]=self.hub.status()
+        result["edge_shadow"]=self.edge_shadow.report
         result["request_ms"]=base.request_ms.copy()
         result["connection"]=self.connection.view()
         result["reconciliation"]=dict(last_check=self.last_check,retry=self.retry,
@@ -594,6 +603,9 @@ class Engine(base.Engine):
                 stamp=base.now();profile=self.profile;rows=self.hub.view(stamp)
                 evaluated=[(sym,intelligence160.evaluate(r,profile,stamp,base.FEE_FLOOR,base.SLIP,stats=self.performance).decision) for sym,r in rows.items()]
                 ranked=sorted(((sym,d) for sym,d in evaluated if d.side!="HOLD"),key=lambda x:x[1].score,reverse=True)
+                if profile=="active":
+                    self.edge_shadow.step(stamp,rows,ranked)
+                    ranked=[(k,d) for k,d in ranked if edge170.assess(rows[k],d,self.performance)["reason"]=="pass"]
                 self.observe_positions(rows,stamp)
                 if profile=="active" and ranked and not self.stop_entries.is_set() and time.monotonic()>=demo._fast_after:
                     self.signal_ready.set()
@@ -670,6 +682,7 @@ def profile(profile:str,request:Request):
         raise HTTPException(403,"Требуется подтверждение Demo")
     return engine.select_profile(profile)
 
+@page.get("/demo170",include_in_schema=False)
 @page.get("/demo161",include_in_schema=False)
 @page.get("/demo160",include_in_schema=False)
 @page.get("/demo150",include_in_schema=False)

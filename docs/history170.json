@@ -1,0 +1,75 @@
+{
+  "method": "4h patterns only, next bar open to close, overlapping independent signals; fee and slippage 5bp each per side, funding inside bar at entry notional",
+  "symbols": {
+    "ADAUSDT": {
+      "bars": 3000,
+      "start": 1754539200000,
+      "end": 1797739199999,
+      "signals": 3792
+    },
+    "BCHUSDT": {
+      "bars": 3000,
+      "start": 1754539200000,
+      "end": 1797739199999,
+      "signals": 3801
+    },
+    "BTCUSDT": {
+      "bars": 3000,
+      "start": 1754539200000,
+      "end": 1797739199999,
+      "signals": 3879
+    },
+    "DOGEUSDT": {
+      "bars": 3000,
+      "start": 1754539200000,
+      "end": 1797739199999,
+      "signals": 3760
+    },
+    "ETHUSDT": {
+      "bars": 3000,
+      "start": 1754539200000,
+      "end": 1797739199999,
+      "signals": 3796
+    },
+    "LTCUSDT": {
+      "bars": 3000,
+      "start": 1754539200000,
+      "end": 1797739199999,
+      "signals": 3808
+    },
+    "SOLUSDT": {
+      "bars": 3000,
+      "start": 1754539200000,
+      "end": 1797739199999,
+      "signals": 3831
+    },
+    "XRPUSDT": {
+      "bars": 3000,
+      "start": 1754539200000,
+      "end": 1797739199999,
+      "signals": 3763
+    }
+  },
+  "counts": {
+    "mean_reversion_long": 5484,
+    "positive_net": 11708,
+    "bars_evaluated": 23752,
+    "momentum_short": 8477,
+    "momentum_long": 7574,
+    "breakout_long": 1961,
+    "mean_reversion_short": 3596,
+    "breakout_short": 2834,
+    "trend_short": 155,
+    "trend_long": 349
+  },
+  "mean_net_bps": {
+    "mean_reversion_long": -24.277,
+    "momentum_short": -18.154,
+    "momentum_long": -22.506,
+    "breakout_long": -14.029,
+    "mean_reversion_short": -14.346,
+    "breakout_short": -18.768,
+    "trend_short": -20.369,
+    "trend_long": 3.918
+  }
+}

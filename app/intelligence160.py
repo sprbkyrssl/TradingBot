@@ -6,17 +6,18 @@ from . import active140
 from .intelligence130 import Evaluation
 from .strategies50 import Decision
 
-VERSION="1.6.1"
+VERSION="1.7.0"
 
 def outcomes(ledger):
     """Bounded, version-specific ranking adjustment. Does not control size."""
     groups=defaultdict(list)
     for t in ledger:
-        if t.get("engine_version")!=VERSION or t.get("net") is None:continue
+        if t.get("engine_version") not in (VERSION,"1.6.1") or t.get("net") is None:continue
+        if t.get("execution_fault") or (t.get("engine_version")=="1.6.1" and not t.get("verified_ms")):continue
         key=(t["strategy"],t["direction"])
         if len(groups[key])<60:
             groups[key].append(float(t["net"])/(float(t["entry"])*float(t["filled"])))
-    return {k:dict(n=len(v),mean=fmean(v),adjust=max(-3.,min(3.,1000*fmean(v))) if len(v)>=20 else 0.)
+    return {k:dict(n=len(v),mean=fmean(v),coverage=sum(x>0 for x in v)/len(v),adjust=max(-3.,min(3.,1000*fmean(v))) if len(v)>=20 else 0.)
             for k,v in groups.items()}
 
 def patterns(prices):
