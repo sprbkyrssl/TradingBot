@@ -6,14 +6,14 @@ from . import active140
 from .intelligence130 import Evaluation
 from .strategies50 import Decision
 
-VERSION="1.7.0"
+VERSION="1.8.0"
 
 def outcomes(ledger):
     """Bounded, version-specific ranking adjustment. Does not control size."""
     groups=defaultdict(list)
     for t in ledger:
-        if t.get("engine_version") not in (VERSION,"1.6.1") or t.get("net") is None:continue
-        if t.get("execution_fault") or (t.get("engine_version")=="1.6.1" and not t.get("verified_ms")):continue
+        if t.get("engine_version") not in (VERSION,"1.7.0","1.6.1") or t.get("net") is None:continue
+        if t.get("execution_fault") or (t.get("engine_version")!=VERSION and not t.get("verified_ms")):continue
         key=(t["strategy"],t["direction"])
         if len(groups[key])<60:
             groups[key].append(float(t["net"])/(float(t["entry"])*float(t["filled"])))

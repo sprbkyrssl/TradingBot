@@ -282,6 +282,9 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
         lev=min(lev,max_lev,leverage_limit)
     else:
         lev = min(lev,max_lev,5 if experimental else 50)
+    trial=bool(management and management.get("trial180"))
+    if trial:lev=min(lev,10 if management.get("proven") else 5)
+    risk=D(1) if trial else TRADE_RISK
     require(lev>=5,"Liquidation buffer / leverage")
     price = ((ask*(1+SLIP) if direction==1 else bid*(1-SLIP))/tick).to_integral_value(
         ROUND_FLOOR if direction==1 else ROUND_CEILING)*tick
@@ -310,7 +313,11 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
         margin_cap=min(margin_limit if management is not None else D("12.5"),room/(1+lev*cost))
     if management is not None:
         margin_cap=min(margin_cap,room/(1+lev*cost))
-    qty=(min(margin_cap*lev/exposure,TRADE_RISK/risk_unit,max_notional/exposure,
+    if trial:
+        margin_cap=min(margin_cap,D(25))
+        risk_unit+=exposure*D(".0015")
+        lev=min(lev,max(5,int(price*risk/(risk_unit*D("10.2")))))
+    qty=(min(margin_cap*lev/exposure,risk/risk_unit,max_notional/exposure,
              num(lot["maxQty"]),num(market["maxQty"]),
              num(quote["askQty"] if direction==1 else quote["bidQty"]))/step).to_integral_value(ROUND_FLOOR)*step
     reserve=qty*exposure/lev+qty*exposure*cost
@@ -324,7 +331,7 @@ def make_plan(symbol, c, quote, mark, d, fee, funding, room, maintenance, max_le
                 qty=fmt(qty),price=fmt(price),stop=fmt(stop),target=fmt(target),leverage=lev,
                 margin=fmt(qty*price/lev),reserved=fmt(reserve),cost=fmt(cost),strength=strength,
                 strategy=d.strategy,edge=fmt(gross-cost if experimental else edge),gross=fmt(gross),experimental=experimental,opened=stamp,expires=stamp+duration*1000,
-                best="0",gtx_supported="GTX" in c["timeInForce"],risk=fmt(TRADE_RISK),funding_estimate=fmt(abs(funding)),taker_fee=fmt(fee),stop_fraction=fmt(stop_move),target_fraction=fmt(target_move))
+                best="0",gtx_supported="GTX" in c["timeInForce"],risk=fmt(risk),funding_estimate=fmt(abs(funding)),taker_fee=fmt(fee),stop_fraction=fmt(stop_move),target_fraction=fmt(target_move))
 
 
 class Engine:
@@ -435,6 +442,13 @@ class Engine:
     def protect(self,pair,t):
         for suffix,kind in (("stop","STOP_MARKET"),("target","TAKE_PROFIT_MARKET")):
             self.entry_stage="protect_"+suffix
+            if t.get("engine_version")=="1.8.0":
+                from .risk180 import mark
+                row=self.hub.view().get(t["symbol"])
+                issue=mark(t,row,now())
+                require(not issue,issue or "mark")
+                t[suffix+"_mark"]=row["mark"]["markPrice"]
+                t["guard_delay"]=now()-t["submitted_ms"] if suffix=="stop" else t["guard_delay"]
             cid=t["id"]+suffix
             result=signed(pair,"POST",ALGO,symbol=t["symbol"],side=t["reverse"],type=kind,
                           algoType="CONDITIONAL",clientAlgoId=cid,triggerPrice=t[suffix],
@@ -444,7 +458,7 @@ class Engine:
             require(result.get("clientAlgoId")==cid and result.get("algoStatus")=="NEW","Защита не подтверждена")
             t[suffix+"_ack_ms"]=now()
             save(t,"protecting","ACK "+suffix)
-        if t.get("engine_version") in ("1.6.1","1.7.0"):
+        if t.get("engine_version") in ("1.6.1","1.7.0","1.8.0"):
             self.entry_stage="verify_guards"
             guards=signed(pair,"GET",ALGOS,symbol=t["symbol"])
             require(fill161.verified(t,guards),"SL/TP verification failed")
@@ -490,6 +504,9 @@ class Engine:
             raise
 
     def enter(self,pair,t):
+        if t.get("engine_version")=="1.8.0":
+            require(not getattr(self,"observe_only",False),"observation_only")
+            require(5<=t["leverage"]<=10 and MIN_MARGIN<=num(t["margin"])<=25 and num(t["risk"])<=1,"trial_limits")
         t["submitted_ms"]=now()
         save(t,"pending","Записано намерение входа",create=True)
         if t.get("entry_type")=="GTX":
@@ -501,13 +518,13 @@ class Engine:
             t["response_ms"]=now()
             decoded=fill161.decode(t,r)
         except (fill161.Incomplete,HTTPException,TimeoutError) as exc:
-            if isinstance(exc,HTTPException) and t.get("engine_version")=="1.7.0":
+            if isinstance(exc,HTTPException) and t.get("engine_version") in ("1.7.0","1.8.0"):
                 for code in (-1111,-4164,-5022):
                     if f"(Binance code {code})" in str(exc.detail):
                         t["reject_code"]=code
                         save(t,"done",f"Отказ Binance Demo {code}")
                         return
-            if isinstance(exc,HTTPException) and (exc.status_code!=502 or t.get("engine_version") not in ("1.6.1","1.7.0")):
+            if isinstance(exc,HTTPException) and (exc.status_code!=502 or t.get("engine_version") not in ("1.6.1","1.7.0","1.8.0")):
                 self.entry_fault(t,"entry_http_"+str(exc.status_code))
                 raise
             if isinstance(exc,HTTPException):
@@ -544,11 +561,15 @@ class Engine:
                     and t["direction"]*(entry-num(t["stop"]))>0 and t["direction"]*(num(t["target"])-entry)>0,
                     "FOK вне расчётных границ")
             require(filled*(abs(entry-num(t["stop"]))+entry*num(t["cost"]))<=TRADE_RISK,"Execution risk cap")
+            if t.get("engine_version")=="1.8.0":
+                require(filled*entry/t["leverage"]<=25 and filled*(abs(entry-num(t["stop"]))+entry*num(t["cost"]))<=1,"trial_risk")
             self.entry_stage="protection"
             self.protect(pair,t)
             t["protected_ms"]=now()
             save(t,"protected","SL / TP подтверждены")
-        except Exception:
+        except Exception as exc:
+            msg=str(getattr(exc,"detail",""))
+            t["guard_error"]="-2021" if "(Binance code -2021)" in msg else msg if msg in ("mark_stale","trigger_too_close","trial_risk") else type(exc).__name__
             self.entry_fault(t,self.entry_stage+"_failed")
             self.close_position(pair,t,t["direction"]*filled,t["execution_fault"])
             raise
@@ -611,7 +632,7 @@ class Engine:
         if t["exit_reason"]=="exchange_take_profit" and net<=0:
             t["tp_anomaly"]="fees_or_funding" if gross>0 else "nonpositive_execution"
             if t.get("exit_price"):t["target_gap"]=fmt(t["direction"]*(num(t["exit_price"])-num(t["target"])))
-            if t.get("engine_version")=="1.7.0":self.entry_fault(t,"tp_"+t["tp_anomaly"])
+            if t.get("engine_version") in ("1.7.0","1.8.0"):self.entry_fault(t,"tp_"+t["tp_anomaly"])
         save(t,"done","Закрыто и сверено с Binance")
 
     def reconcile(self,pair,t,p,orders,flatten):
@@ -775,13 +796,32 @@ class Engine:
         require(now()-latest["at"]<=15000,"Снимок счёта устарел")
         t["session_started"]=s.get("session_started",s.get("started",0))
         self.finalize_plan(t,d)
-        if t.get("engine_version")=="1.7.0" and t.get("profile")=="active":
+        if t.get("engine_version") in ("1.7.0","1.8.0") and t.get("profile")=="active":
             from .edge170 import plan
             self.entry_stage="economics"
             row=self.hub.view().get(sym)
             require(row and row.get("book") and row["book"].wire()==q,"quote_changed")
             plan(t,row,d,self.performance)
         require(time.monotonic()>=demo._entries_after,"api_usage_backoff")
+        if t.get("engine_version")=="1.8.0":
+            from . import risk180,observe180
+            rows=self.hub.view()
+            row=rows.get(sym)
+            issue=risk180.mark(t,row,now())
+            require(not issue,issue or "mark")
+            if t["profile"]=="active":
+                gate,features=observe180.features(row,d)
+                require(gate=="pass",gate)
+                t["vector180"]=features
+                from . import learn180
+                model=self.learned.get(str(t["direction"]))
+                if model and "weights" in model:
+                    t["probability60"]=learn180.prob(model["weights"],features)
+                require(not self.use180 or not learn180.veto(model,features,now()),"model_veto")
+            require(not self.observe_only,"observation_only")
+            require(not risk180.budget(trades(False),now())["blocked"],"daily_loss_limit")
+            require(5<=t["leverage"]<=10 and num(t["margin"])<=25 and num(t["risk"])<=1,"trial_limits")
+            require(not self.stop_entries.is_set(),"paused")
         self.entry_stage="order_or_protection"
         self.enter(pair,t)
         return t
@@ -880,6 +920,15 @@ class Engine:
                 self.reconcile(pair,t,snap["positions"].get(t["symbol"]),[a for a in orders if a["symbol"]==t["symbol"]],s["mode"]=="closing")
             except Exception as exc:
                 errors.append(exc)
+        if active and not trades() and not errors:
+            s=state()
+            fresh=snapshot(pair)
+            eq,actual,_=budget(s,fresh,[])
+            s.update(allocated=fmt(eq),used=fmt(actual))
+            if fresh["positions"] or fresh["orders"]:
+                s.update(mode="paused",halt="Проверьте остаток позиции или ордера Demo")
+                self.stop_entries.set()
+            put_state(s)
         self.last_check=now()
         if errors:
             raise errors[0]

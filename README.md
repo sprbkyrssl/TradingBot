@@ -1,3 +1,7 @@
+# Binance Quant AI 1.8.0 · Только Demo
+
+[Установка с 1.7.0 и ограничения](docs/release180.md). Первый запуск с BQA_OBSERVE_ONLY=1. Панель /demo180. Предыдущие записи ниже относятся к старым версиям.
+
 # Binance Quant AI 1.7.0 · Только Binance Demo
 
 [Инструкция, сверка pending и ограничения](docs/release170.md) · [ZIP для 1.6.1](releases/BinanceQuantAI-1.7.0-update.zip) · Панель /demo170. Вход GTX выключен по умолчанию.
