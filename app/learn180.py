@@ -41,18 +41,23 @@ def fit(rows,boost=False):
             except Exception as exc:report[module]=type(exc).__name__
     return report
 
-def train(boost=False):
+def train(boost=False,automatic=False):
     result={}
     with closing(connect()) as db:
         schema(db)
         for side in (-1,1):
-            rows=db.execute("SELECT stamp,features,net FROM research180 WHERE horizon=60 AND side=? ORDER BY stamp DESC LIMIT 12000",(side,))
+            rows=db.execute("SELECT stamp,features,net FROM research180 WHERE horizon=60 AND side=? ORDER BY stamp DESC LIMIT 30000",(side,))
             result[str(side)]=fit(list(reversed([(t,json.loads(x),v) for t,x,v in rows])),boost)
+    if automatic and not any("weights" in model for model in result.values()):
+        return result
     folder=Path("models/research180")
     folder.mkdir(parents=True,exist_ok=True)
     dest=folder/(str(time.time_ns())+".json")
-    with dest.open("x") as f:json.dump(result,f,allow_nan=False)
-    print(dest,json.dumps(result,indent=2))
+    tmp=dest.with_suffix(".tmp")
+    with tmp.open("x") as f:json.dump(result,f,allow_nan=False)
+    tmp.replace(dest)
+    if not automatic:print(dest,json.dumps(result,indent=2))
+    return result
 
 def latest():
     path=max(Path("models/research180").glob("*.json"),default=None)

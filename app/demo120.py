@@ -108,6 +108,7 @@ def signal(row,profile,stamp,fee=base.FEE_FLOOR,funding=None):
 
 
 def admission(rows,profile,stamp,session=None):
+    if risk180.free():return None
     p=PROFILES[profile]
     recent=[t for t in rows if 0<=stamp-t["opened"]<60000]
     if len(recent)>=p["max_attempts"]:return "order_rate"
@@ -119,7 +120,7 @@ def admission(rows,profile,stamp,session=None):
     if len(filled)>=MAX_STREAK and all(D(t["net"])<0 for t in filled[:MAX_STREAK]) and stamp-filled[0]["closed"]<300000:
         return "loss_streak_cooldown"
     scoped=[t for t in filled if t.get("engine_version")==position150.VERSION and t.get("profile")==profile and (session is None or t.get("session_started")==session)]
-    if len(scoped)>=MAX_STREAK and all(D(t["net"])<0 for t in scoped[:MAX_STREAK]) and stamp-scoped[0]["closed"]<300000:
+    if not risk180.free() and len(scoped)>=MAX_STREAK and all(D(t["net"])<0 for t in scoped[:MAX_STREAK]) and stamp-scoped[0]["closed"]<300000:
         return "profile_loss_streak_cooldown"
     return None
 
@@ -157,6 +158,9 @@ class Engine(base.Engine):
         self.boot180=base.now()
         self.research=observe180.Observer()
         self.learned=learn180.latest()
+        self.fit_status="Ожидание данных"
+        self.next_fit=0
+        self.trainer=None
         self.use180=os.getenv("BQA_MODEL_VETO")=="1"
         self.observe_only=os.getenv("BQA_OBSERVE_ONLY")=="1"
         self.edge_shadow=edge170.Shadow()
@@ -315,7 +319,7 @@ class Engine(base.Engine):
             evaluations[sym]=e;d=e.decision
             symbol_reasons[sym]=d.reason
             if d.side=="HOLD":diagnostics[d.reason]+=1;continue
-            if sym in existing or sym in recent:diagnostics["active_or_cooldown"]+=1;symbol_reasons[sym]="active_or_cooldown";continue
+            if sym in existing or (not risk180.free() and sym in recent):diagnostics["active_or_cooldown"]+=1;symbol_reasons[sym]="active_or_cooldown";continue
             if direction_used[1 if d.side=="LONG" else -1]>=base.WORK/2-base.MIN_MARGIN:
                 diagnostics["direction_concentration"]+=1;symbol_reasons[sym]="direction_concentration";continue
             issue=risk180.lock(sym,1 if d.side=="LONG" else -1,rows,active,journal,stamp)
@@ -334,7 +338,7 @@ class Engine(base.Engine):
                 rank*=.8+.2*min(1,d.gross_move/max(d.stressed_cost,.000001))
             scoped=[t for t in journal if t.get("engine_version")==position150.VERSION and t.get("session_started")==s.get("session_started") and t.get("strategy")==d.strategy and t.get("net") is not None and 0<=stamp-t.get("closed",0)<1800000]
             scoped.sort(key=lambda t:t["closed"],reverse=True)
-            if len(scoped)>=MAX_STREAK and all(D(t["net"])<0 for t in scoped[:MAX_STREAK]) and stamp-scoped[0]["closed"]<300000:
+            if not risk180.free() and len(scoped)>=MAX_STREAK and all(D(t["net"])<0 for t in scoped[:MAX_STREAK]) and stamp-scoped[0]["closed"]<300000:
                 diagnostics["strategy_loss_streak_cooldown"]+=1;symbol_reasons[sym]="strategy_loss_streak_cooldown";continue
             candidates.append((rank,sym,r,d))
         candidates.sort(key=lambda x:x[0],reverse=True)
@@ -361,7 +365,7 @@ class Engine(base.Engine):
                     db.execute("DELETE FROM demo130_shadow WHERE rowid NOT IN (SELECT rowid FROM demo130_shadow ORDER BY rowid DESC LIMIT 10000)")
         except Exception:
             base.log.warning("Optional shadow telemetry unavailable")
-        if self.profile in active140.EXPERIMENTAL and len(active)>=4:
+        if not risk180.free() and self.profile in active140.EXPERIMENTAL and len(active)>=4:
             block="experimental_position_cap"
         if time.monotonic()<demo._entries_after:block="api_usage_backoff"
         if self.observe_only:block="observation_only"
@@ -422,7 +426,7 @@ class Engine(base.Engine):
                 t.get("session_started")==state.get("session_started") and t.get("net") is not None and
                 t.get("strategy")==fresh.strategy and 0<=stamp-t.get("closed",0)<1800000),
                 key=lambda t:t["closed"],reverse=True)
-            base.require(not (len(recent)>=MAX_STREAK and stamp-recent[0]["closed"]<300000 and
+            base.require(risk180.free() or not (len(recent)>=MAX_STREAK and stamp-recent[0]["closed"]<300000 and
                 all(D(t["net"])<0 for t in recent[:MAX_STREAK])),"strategy_loss_streak_cooldown")
             self._fresh_features["previous_strategy"]=d.strategy
             self.trace(sym,"switch",d.strategy+" → "+fresh.strategy+" "+fresh.side)
@@ -444,7 +448,7 @@ class Engine(base.Engine):
 
     def finalize_plan(self,t,d):
         t["profile"]=self.profile
-        t["engine_version"]="1.8.2"
+        t["engine_version"]="1.8.3"
         t["signal_checked_ms"]=base.now()
         t["features"]=self._fresh_features
         self._fresh_features={}
@@ -591,7 +595,7 @@ class Engine(base.Engine):
                 attempts=telemetry160.attempts(db)
                 followups=[dict(horizon=h,scheduled=total,observed=n,available=a,average=mean) for h,total,n,a,mean in db.execute("SELECT horizon,COUNT(*),COUNT(observed),COUNT(move),AVG(CAST(move AS REAL)) FROM demo150_followup GROUP BY horizon")]
                 shadow=[dict(strategy=k,count=n,mean=mean,wins=w) for k,n,mean,w in db.execute("SELECT strategy,COUNT(net),AVG(net),SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) FROM demo130_shadow WHERE net IS NOT NULL GROUP BY strategy")]
-            result.update(version="1.8.2",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,attempts182=attempts,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
+            result.update(version="1.8.3",maker_stats=dict(attempts=sum(bool(t.get("maker_id")) for t in ledger),fills=sum(t.get("maker_fill_count",0) for t in settled if t.get("maker_id"))),entry_events=events,attempts182=attempts,fee_efficiency=position150.fee_metrics(settled),fee_current=position150.fee_metrics([t for t in settled if t.get("engine_version")==position150.VERSION]),fee_by_strategy={k:position150.fee_metrics([t for t in settled if t["strategy"]==k]) for k in {t["strategy"] for t in settled}},followups=followups,maker_shadow_saving=str(sum((D(t.get("maker_fee_saving_estimate","0")) for t in settled),D(0))),versions=versions,shadow=shadow,loss_reasons=dict(loss_reasons),profile=get_profile(),closed_count=len(settled),wins=wins,losses=losses,
                 fees=str(fees),gross=str(gross),funding=str(funding),win_rate=wins/len(settled)*100 if settled else None,
                 average_net=str(D(result["net"])/len(settled)) if settled else None,
                 avg_duration_ms=sum(durations)/len(durations) if durations else None,
@@ -609,6 +613,7 @@ class Engine(base.Engine):
         result["observe_only"]=self.observe_only
         result["model_veto"]=self.use180
         result["observations180"]=self.research.report
+        result["fit183"]=self.fit_status
         result["research_errors"]=self.research.errors
         result["recordError182"]=getattr(self,"last_record_error","")
         result["routes182"]=demo.route_summary()
@@ -648,6 +653,20 @@ class Engine(base.Engine):
             self.hub.set_focus_limit(self.hub.focus_limit+(8 if self.cpu_pct<35 else -8 if self.cpu_pct>70 else 0))
         self._cache_at=0
 
+    def train_if_due(self, stamp):
+        if stamp<self.next_fit or (self.trainer and self.trainer.is_alive()):return
+        self.next_fit=stamp+1800000
+        def run():
+            try:
+                result=learn180.train(automatic=True)
+                self.learned=result
+                self.fit_status="Проверка завершена · "+time.strftime("%H:%M")
+            except Exception as exc:
+                self.fit_status="Ошибка обучения · "+type(exc).__name__
+        self.fit_status="Оценка выборки"
+        self.trainer=threading.Thread(target=run,daemon=True,name="demo183-train")
+        self.trainer.start()
+
     def analysis_loop(self,stop):
         while not stop.is_set() and not self.shutting_down.is_set():
             start=time.monotonic()
@@ -659,6 +678,7 @@ class Engine(base.Engine):
                     try:
                         with self.hub.lock:broad=dict(self.hub.books)
                         self.research.step(stamp,rows,ranked,self.performance,broad)
+                        if rows:self.train_if_due(stamp)
                     except Exception:self.research.errors+=1
                     self.edge_shadow.step(stamp,rows,ranked)
                     ranked=[(k,d) for k,d in ranked if observe180.features(rows[k],d)[0]=="pass" and edge170.assess(rows[k],d,self.performance)["reason"]=="pass"]
@@ -758,6 +778,7 @@ def daily_limit(amount:int,request:Request):
         engine._cache_at=0
     return {"limit":amount}
 
+@page.get("/demo183",include_in_schema=False)
 @page.get("/demo182",include_in_schema=False)
 @page.get("/demo181",include_in_schema=False)
 @page.get("/demo180",include_in_schema=False)

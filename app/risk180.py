@@ -6,6 +6,10 @@ from statistics import correlation
 from contextlib import closing
 from .history import connect
 
+import os
+def free():
+    return os.getenv("BQA_DEMO_FREE")=="1"
+
 DAY=86400000
 MAX_DAILY=300
 
@@ -38,7 +42,7 @@ def budget(rows,stamp,limit=MAX_DAILY):
                 losses+=max(D(0),-D(t['net']))
         elif t.get('state')!='done':
             reserved+=max(D(1),D(t.get('risk',1)))
-    return dict(loss=float(losses),reserved=float(reserved),limit=limit,remaining=float(max(D(0),limit-losses-reserved)),blocked=losses+reserved+1>limit)
+    return dict(loss=float(losses),reserved=float(reserved),limit=limit,remaining=float(max(D(0),limit-losses-reserved)),disabled=free(),blocked=not free() and losses+reserved+1>limit)
 
 def returns(row):
     p={int(t):(b+a)/2 for t,b,a in row.get('samples',())}
@@ -47,8 +51,8 @@ def returns(row):
 def lock(sym,sign,rows,active,history,stamp):
     recent=[t for t in history if t.get("symbol")==sym and t.get("net") is not None and D(t["net"])<0
             and stamp-t.get("closed",0)<3600000]
-    if len(recent)>=2 or any(stamp-t["closed"]<900000 for t in recent):return "symbol_loss_pause"
-    if sum(t["direction"]==sign for t in active)>=2:return "direction_limit"
+    if not free() and (len(recent)>=2 or any(stamp-t["closed"]<900000 for t in recent)):return "symbol_loss_pause"
+    if not free() and sum(t["direction"]==sign for t in active)>=2:return "direction_limit"
     for t in active:
         x,y=returns(rows[sym]),returns(rows.get(t["symbol"],{}))
         common=sorted(x.keys()&y.keys())[-60:]
@@ -69,7 +73,7 @@ def mark(t,row,now):
     if ref<=0 or gap<=ref*D(".0005"):return "trigger_too_close"
 
 def summary(ledger,start,now):
-    done=[t for t in ledger if t.get("net") is not None and t.get("engine_version")=="1.8.2"]
+    done=[t for t in ledger if t.get("net") is not None and t.get("engine_version")=="1.8.3"]
     session=[t for t in done if t["opened"]>=start]
     v=D(1000);curve=[float(v)]
     for t in sorted(done,key=lambda x:x["closed"]):

@@ -154,7 +154,7 @@ class Demo160(unittest.TestCase):
 
     def test_routes_and_read_guard(self):
         client=TestClient(app)
-        self.assertIn("1.8.2",client.get("/demo160").text)
+        self.assertIn("1.8.3",client.get("/demo160").text)
         self.assertEqual(client.get("/demo120/status").status_code,403)
         self.assertEqual(client.get("/demo150").status_code,200)
 
@@ -225,7 +225,7 @@ class Demo160(unittest.TestCase):
             with patch.object(b,"signed",side_effect=signed) as send,patch.object(b,"public",side_effect=lambda path,**kw:q if path=="ticker/bookTicker" else m),patch.object(b,"snapshot",return_value=snap()),patch.object(e.hub,"status",return_value=dict(streams=info)),patch.object(e.hub,"view",return_value={SYM:r}):
                 e.prepare_entry(pair,s,snap(),[],D(15),{-1:D(0),1:D(0)},SYM,q,m,d,D(".0001"))
             t=b.trades()[0]
-            self.assertEqual(t["strategy"],"momentum");self.assertTrue(t["verified_ms"]);self.assertEqual(t["state"],"protected");self.assertEqual(t["engine_version"],"1.8.2")
+            self.assertEqual(t["strategy"],"momentum");self.assertTrue(t["verified_ms"]);self.assertEqual(t["state"],"protected");self.assertEqual(t["engine_version"],"1.8.3")
             self.assertTrue(t["experimental"]);self.assertIn("details",t["features"])
             self.assertEqual(sum(x.args[2]==b.ALGO for x in send.call_args_list),2)
 

@@ -56,6 +56,6 @@ class DailyLimit(unittest.TestCase):
         engine.observe_only=False
         with patch.object(base,"trades",return_value=[dict(net="-9.5",closed=base.now())]),patch.object(base,"signed") as send:
             with self.assertRaises(HTTPException) as exc:
-                engine.enter((),dict(engine_version="1.8.2",margin="12",risk="1",leverage=5))
+                engine.enter((),dict(engine_version="1.8.3",margin="12",risk="1",leverage=5))
             self.assertEqual(exc.exception.detail,"daily_loss_limit")
             send.assert_not_called()

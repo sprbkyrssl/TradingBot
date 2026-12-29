@@ -58,7 +58,7 @@ def main():
         if not active:print("NO_PENDING");return
         t=active[0]
         b.require(len(active)==1 and s["mode"]=="paused" and not s.get("halt") and
-            t.get("engine_version") in ("1.6.1","1.7.0","1.8.0","1.8.1","1.8.2") and t["state"]=="pending" and
+            t.get("engine_version") in ("1.6.1","1.7.0","1.8.0","1.8.1","1.8.2","1.8.3") and t["state"]=="pending" and
             t.get("execution_fault")=="lookup_unresolved" and t.get("recovery_reason") in ("transport","gtx_transport","gtx_ack")
             and t["id"].startswith("bqa11") and not any(t.get(k) for k in ("entry_order","filled","exit_id","verified_ms")),"manual_review")
         print(t["symbol"],"pending")
