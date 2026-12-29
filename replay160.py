@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import zlib
 import os
-from app import active140, intelligence160 as intel, position150 as policy
+from app import edge170, active140, intelligence160 as intel, position150 as policy
 from app.stream120 import Book
 from decimal import Decimal as D
 
@@ -28,7 +28,10 @@ def audit(db):
             verified=sum(bool(t.get("verified_ms")) for t in ts),
             recovered=dict(Counter(t["recovery_reason"] for t in ts if t.get("recovery_reason"))),
             faults=dict(Counter(t["execution_fault"] for t in ts if t.get("execution_fault"))),
-            losses_by_fault=dict(Counter("technical" if t.get("execution_fault") else "unclassified" if v!="1.6.1" else "other" for t in settled if D(t["net"])<0)),
+            losses_by_fault=dict(Counter("technical" if t.get("execution_fault") else "unclassified" if version not in ("1.6.1","1.7.0") else "other" for t in settled if D(t["net"])<0)),
+            pending=[{k:t.get(k) for k in ("symbol","state","submission_code","lookup_error","execution_fault","not_found_checks")} for t in ts if t.get("state")!="done"],
+            pre_fee=str(sum((D(t["net"])+D(t["fees"]) for t in settled if "fees" in t),D(0))),
+            tp_review=[{k:t.get(k) for k in ("symbol","entry","target","exit_price","gross_pnl","fees","net","tp_anomaly","target_gap")} for t in settled if t.get("exit_reason")=="exchange_take_profit" and D(t["net"])<=0],
             exits=dict(Counter(t.get("exit_reason","unknown") for t in settled)),
             recent=[{k:t.get(k) for k in ("symbol","strategy","direction","gross_pnl","fees","funding","net","exit_reason","mfe_net","mae_net")} for t in settled[:5]])
     if "demo160_events" in tables:
@@ -36,17 +39,21 @@ def audit(db):
             "SELECT stage,reason,count(*),avg(elapsed) FROM demo160_events GROUP BY stage,reason ORDER BY count(*) DESC LIMIT 30")]
     return result
 
-def tape(db):
+def tape(db,minutes=False):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='demo160_tape'").fetchone():
         return {"frames":0,"reason":"no v1.6 recording"}
     counts=Counter();stamps=[];pending={}
-    for stamp,blob in db.execute("SELECT stamp,data FROM demo160_tape ORDER BY stamp"):
+    table="demo170_minutes" if minutes else "demo160_tape"
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():return {"frames":0}
+    for stamp,blob in db.execute("SELECT stamp,data FROM "+table+" ORDER BY stamp"):
         stamps.append(stamp)
         for sym,b,m,flow,depth,samples in json.loads(zlib.decompress(blob)):
             row=dict(book=Book(sym,*b) if b else None,mark=dict(time=m[0],symbol=sym,markPrice=m[1],lastFundingRate=m[2]) if m else None,flow=flow,depth=depth,samples=samples)
             for label,fn in (("v1.5",active140.evaluate),("v1.6",intel.evaluate)):
                 d=fn(row,"active",stamp,.0005,.0005).decision
                 counts[label+"_"+d.side]+=1
+                if label=="v1.6" and d.side!="HOLD":
+                    counts["v1.7_proxy_"+edge170.assess(row,d)["reason"]]+=1
                 k=(sym,label)
                 if k in pending:
                     then,prior=pending.pop(k)
@@ -55,7 +62,7 @@ def tape(db):
                         if (d.side,d.strategy)==prior:counts[label+"_same_winner"]+=1
                 if d.side!="HOLD":pending[k]=(stamp,(d.side,d.strategy))
     return dict(frames=len(stamps),seconds=(stamps[-1]-stamps[0])/1000 if stamps else 0,
-                observation_counts=dict(counts),note="Active signals with fixed fee, no order/fill assumptions")
+                observation_counts=dict(counts),note="Fixed fee, v1.7 proxy without broad context/experience, no fills")
 
 def history(folder):
     """Four-hour pattern test, not a replay of second-level liquidity."""
@@ -91,12 +98,12 @@ def history(folder):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("mode",choices=("history","audit","tape"))
+    parser.add_argument("mode",choices=("history","audit","tape","minutes"))
     parser.add_argument("--db",type=Path,default=Path(os.getenv("BQA_DB","data/forecasts.sqlite")))
     parser.add_argument("--raw",type=Path,default=Path("raw71"))
     args=parser.parse_args()
     if args.mode=="history":result=history(args.raw)
     else:
         with closing(sqlite3.connect(args.db.resolve().as_uri()+"?mode=ro",uri=True)) as db:
-            result=(audit if args.mode=="audit" else tape)(db)
+            result=audit(db) if args.mode=="audit" else tape(db,args.mode=="minutes")
     print(json.dumps(result,indent=2,ensure_ascii=False))

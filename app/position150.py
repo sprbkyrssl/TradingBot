@@ -4,7 +4,7 @@ from math import isfinite
 from statistics import median
 
 FEE_SHARE=D(".10")
-VERSION="1.6.1"
+VERSION="1.7.0"
 HORIZONS=(10,30,60,180,300)
 
 def sizing(strength):
@@ -30,7 +30,7 @@ def stop_distance(gross,spread,vol):
 
 def target_distance(gross,stop,cost,fee):
     # Fee-share target, not promised profit or a reason to defer a safety exit.
-    return max(gross,stop*D("1.5"),cost+D(".0005"),min(D(".025"),2*fee/FEE_SHARE))
+    return max(gross,stop*(D("1.8") if gross>2*cost else D("1.5")),cost+D(".0005"),min(D(".025"),2*fee/FEE_SHARE))
 
 def fee_metrics(rows):
     fees=D(0);movement=D(0);count=0;hit=0;unknown=0
@@ -72,8 +72,12 @@ def exit_reason(t,stamp,pnl,opposed_seconds):
     # Initial hold only applies to discretionary exits, never to safety.
     if age>=20 and opposed_seconds>=3:return "confirmed_signal_reversal"
     if age>=20 and gross>0 and fee<=gross*FEE_SHARE and net>0:return "fee_efficient_profit"
+    if (t.get("engine_version")==VERSION and t.get("gtx_supported") and age>=30
+        and net>=max(D(".08"),fee) and peak>net and peak-net>=peak*D(".20")
+        and (t.get("commission_rates") or {}).get("maker") is not None
+        and D(t["commission_rates"]["maker"])<D(t["commission_rates"]["taker"])):return "passive_profit"
     if peak>0 and net>0 and peak-net>=max(D(".03"),peak*D(".35")):
         return "adaptive_profit_trailing"
     if peak>=max(D(".03"),fee) and net<=0:return "adaptive_break_even"
-    if age>=t.get("soft_hold",60) and opposed_seconds>=1:return "soft_timeout_signal_weak"
+    if age>=t.get("soft_hold",60) and opposed_seconds>=(2 if t.get("engine_version")==VERSION else 1):return "soft_timeout_signal_weak"
     return None

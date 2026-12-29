@@ -46,7 +46,7 @@ async def lifespan(app):
 
 logging.basicConfig(level=os.getenv("BQA_LOG_LEVEL", "INFO").upper())
 log = logging.getLogger("bqa")
-app = FastAPI(title="Binance Quant AI · Public data", version="1.6.1",lifespan=lifespan)
+app = FastAPI(title="Binance Quant AI · Public data", version="1.7.0",lifespan=lifespan)
 demo110.engine=demo120.engine
 app.include_router(demo120.router)
 app.include_router(demo120.page)

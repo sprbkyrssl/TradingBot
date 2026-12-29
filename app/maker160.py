@@ -6,7 +6,7 @@ from . import demo110 as base
 def eligible(t,reason,row,stamp):
     rates=t.get("commission_rates") or {}
     book=(row or {}).get("book")
-    return bool(reason=="fee_efficient_profit" and t.get("profile")=="active"
+    return bool(reason in ("fee_efficient_profit","passive_profit") and t.get("profile")=="active"
                 and t.get("gtx_supported") and not t.get("maker_id")
                 and rates.get("maker") is not None and D(rates["maker"])<D(rates["taker"])
                 and book and book.symbol==t["symbol"] and 0<=stamp-book.stamp<=1000

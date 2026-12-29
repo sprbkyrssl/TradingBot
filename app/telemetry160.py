@@ -5,6 +5,7 @@ import zlib
 from .history import connect
 
 def schema(db):
+    db.execute("CREATE TABLE IF NOT EXISTS demo170_minutes(bucket INTEGER PRIMARY KEY,stamp INTEGER,data BLOB)")
     db.execute("CREATE TABLE IF NOT EXISTS demo160_tape(stamp INTEGER PRIMARY KEY, data BLOB NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS demo160_events(id INTEGER PRIMARY KEY, stamp INTEGER, symbol TEXT, stage TEXT, reason TEXT, elapsed INTEGER)")
 
@@ -21,6 +22,9 @@ def record(stamp,rows):
         db.execute("PRAGMA busy_timeout=100")
         schema(db)
         db.execute("INSERT OR REPLACE INTO demo160_tape VALUES(?,?)",(stamp,blob))
+        # Retain one sample per minute for longer comparisons without 24h of full depth.
+        db.execute("INSERT OR IGNORE INTO demo170_minutes VALUES(?,?,?)",(stamp//60000,stamp,blob))
+        db.execute("DELETE FROM demo170_minutes WHERE bucket<?",(stamp//60000-1440,))
         db.execute("DELETE FROM demo160_tape WHERE stamp<?",(stamp-3600000,))
 
 def event(stamp,symbol,stage,reason,elapsed):

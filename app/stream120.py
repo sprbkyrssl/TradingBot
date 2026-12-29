@@ -60,7 +60,7 @@ class Hub:
         self.generation=0
         self.books={}
         self.fast={}
-        self.history=defaultdict(lambda:deque(maxlen=72))
+        self.history=defaultdict(lambda:deque(maxlen=925))
         self.fast_history=defaultdict(lambda:deque(maxlen=305))
         self.depth={}
         self.depth_books={}
@@ -221,6 +221,11 @@ class Hub:
         stamp=ms() if stamp is None else stamp
         with self.lock:
             rows={}
+            from .edge170 import contexts
+            btc=contexts(self.history.get("BTCUSDT",()),stamp)
+            trends={k:contexts(self.history.get(k,()),stamp) for k in self.focus}
+            moves=[x["60"] for x in trends.values() if "60" in x]
+            breadth=sum((v>0)-(v<0) for v in moves)/len(moves) if moves else 0.
             for s in self.focus:
                 b=self.fast.get(s);depth=self.depth.get(s);mark=self.marks.get(s)
                 samples=self.fast_history.get(s,())
@@ -234,7 +239,7 @@ class Hub:
                     depth=depth[1] if depth and 0<=stamp-depth[0]<=FRESH_MS else None,
                     flow=(buy-sell)/(buy+sell) if len(volumes)>=2 and buy+sell>=100 and w and stamp//1000-w[-1][0]<=3 else None,
                     mark=dict(mark) if mark and 0<=stamp-mark["time"]<=9000 else None,
-                    samples=list(samples),broad=list(self.history.get(s,())))
+                    samples=list(samples),trend=trends[s],btc=btc,breadth=breadth,broad=list(self.history.get(s,()))[-72:])
             return rows
 
     def status(self):

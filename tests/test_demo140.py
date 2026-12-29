@@ -57,7 +57,7 @@ class Active(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,BQA_DB=tmp+"/db.sqlite"):
             e=engine.Engine();e.profile="active";e.meta={SYM:contract()}
             pair=("fake","fake");s=dict(baseline="1000",peak="1000")
-            stamp=b.now();r=small(stamp)
+            stamp=b.now();r=row(stamp)
             d=a.evaluate(r,"active",stamp,.0005,.0005).decision
             q=r["book"].wire();m=r["mark"]
             cfg=[dict(symbol=SYM,marginType="ISOLATED",isAutoAddMargin=False,leverage=5,maxNotionalValue="100000")]
@@ -65,6 +65,7 @@ class Active(unittest.TestCase):
                 if path==b.COMMISSION:return {"takerCommissionRate":".0005"}
                 if path==b.BRACKET:return [dict(symbol=SYM,brackets=[dict(initialLeverage=50,maintMarginRatio=".004",notionalFloor="0",notionalCap="100000")])]
                 if path==b.CONFIG:return cfg
+                if path==b.LEVERAGE:cfg[0]["leverage"]=kw["leverage"];return dict(leverage=kw["leverage"])
                 if path==b.ORDER:
                     self.assertEqual(kw["timeInForce"],"FOK")
                     self.assertEqual(b.trades()[0]["state"],"pending")
@@ -79,7 +80,7 @@ class Active(unittest.TestCase):
             with patch.object(b,"signed",side_effect=signed) as send,patch.object(b,"public",side_effect=lambda path,**kw:q if path=="ticker/bookTicker" else m),patch.object(b,"snapshot",return_value=snap()),patch.object(e.hub,"status",return_value=dict(streams=info)),patch.object(e.hub,"view",return_value={SYM:r}):
                 e.prepare_entry(pair,s,snap(),[],D(15),{-1:D(0),1:D(0)},SYM,q,m,d,D(".0001"))
             t=b.trades()[0]
-            self.assertEqual(t["state"],"protected");self.assertEqual(t["engine_version"],"1.6.1")
+            self.assertEqual(t["state"],"protected");self.assertEqual(t["engine_version"],"1.7.0")
             self.assertTrue(t["experimental"]);self.assertIn("details",t["features"])
             self.assertEqual(sum(x.args[2]==b.ALGO for x in send.call_args_list),2)
 
